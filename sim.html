@@ -41,7 +41,7 @@ aside{border-left:1px solid var(--ln);background:var(--pn);display:flex;flex-dir
 #ecg-wrap{position:relative;border:1px solid var(--ln);border-radius:8px;overflow:hidden;background:#fff;margin-bottom:10px}
 #ecg-wrap.empty{background:var(--pn2);height:150px}
 #ecg-wrap.empty::after{content:'Upload a 12-lead ECG (PDF, JPEG or PNG) — or drop it anywhere on the page';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mu);text-align:center;padding:20px}
-#ecg-img{width:100%;display:block;cursor:crosshair}
+#ecg-img{width:100%;display:block;cursor:crosshair;touch-action:pan-x pan-y pinch-zoom}#ecg-wrap.pedit #ecg-img{cursor:copy}.btn[aria-pressed=true]{background:#3a3d42;border-color:#7a7f86}.btn:disabled{opacity:.45;cursor:default}
 .hint{color:var(--mu);font-size:11.5px;margin:4px 0 10px}
 h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:14px 0 6px;font-weight:600}
 .cmpw{position:relative;height:260px;border:1px solid var(--ln);border-radius:8px;background:#08090a}
@@ -92,11 +92,12 @@ a{color:#d0d3d6}
   <label class="btn pri" for="file">Upload ECG</label><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" hidden>
   <select id="sel-demo" title="Demonstration scenarios">
     <option value="">Samples &amp; demos…</option>
-    <optgroup label="Sample EKGs (read by the digitiser)"><option value="sample:normal">Sample ECG — Normal sinus rhythm</option><option value="sample:avb1">Sample ECG — First-degree AV block</option><option value="sample:lbbb">Sample ECG — Left bundle branch block</option><option value="sample:rbbb">Sample ECG — Right bundle branch block</option><option value="sample:vt">Sample ECG — Ventricular tachycardia</option></optgroup>
+    <optgroup label="Sample EKGs (read by the digitiser)"><option value="sample:ptbxl-08277-sinus">PTB-XL 08277 — Sinus rhythm</option><option value="sample:ptbxl-19859-avb1">PTB-XL 19859 — First-degree AV block</option><option value="sample:ptbxl-10994-pac">PTB-XL 10994 — Premature atrial complex</option><option value="sample:ptbxl-01222-wenckebach">PTB-XL 01222 — Second-degree AV block (Wenckebach)</option><option value="sample:ptbxl-00018-flutter">PTB-XL 00018 — Atrial flutter, 2:1</option><option value="sample:ptbxl-19974-af-lbbb">PTB-XL 19974 — Atrial fibrillation with LBBB</option><option value="sample:ptbxl-00618-lbbb">PTB-XL 00618 — Left bundle branch block</option><option value="sample:ptbxl-00172-rbbb">PTB-XL 00172 — Right bundle branch block</option><option value="sample:vt">Computer-generated — Ventricular tachycardia</option></optgroup>
     <optgroup label="Model demonstrations">
     <option value="normal">Normal sinus rhythm</option><option value="avb1">First-degree AV block</option>
     <option value="lbbb">Left bundle branch block</option><option value="rbbb">Right bundle branch block</option>
-    <option value="lafb">Left anterior fascicular block</option><option value="af">Atrial fibrillation</option>
+    <option value="lafb">Left anterior fascicular block</option><option value="af">Atrial fibrillation</option><option value="afl">Atrial flutter, 2:1</option>
+    <option value="wenck">Second-degree AV block, Mobitz I (Wenckebach)</option><option value="mobitz2">Second-degree AV block, Mobitz II</option><option value="avb2">Second-degree AV block, 2:1</option><option value="chb">Complete heart block</option>
     <option value="vt_rvot">VT — RVOT</option><option value="vt_apex">VT — LV apical</option><option value="vt_inf">VT — LV inferobasal</option></optgroup>
   </select>
   <div id="status"></div>
@@ -128,8 +129,9 @@ a{color:#d0d3d6}
         <label><input id="chk-trace" type="checkbox" checked> show extracted traces</label>
         <button class="btn" id="btn-reanalyse">Re-analyse</button>
       </div>
+      <div class="row"><button class="btn" id="btn-pedit" aria-pressed="false" disabled>Edit P waves</button><button class="btn" id="btn-pauto" hidden>Use automatic P waves</button><span id="p-sum" class="hint" style="margin:0"></span></div>
       <div id="ecg-wrap" class="empty"><canvas id="ecg-img"></canvas></div>
-      <div class="hint">Grey cursor = current moment of the animation. Click a trace to jump there; drag a blue dashed row line to correct a mis-detected lead row.</div>
+      <div class="hint">Grey cursor = current moment of the animation. Click a trace to jump there; drag a blue dashed row line to correct a mis-detected lead row. ▼ marks a P wave: turn on <b>Edit P waves</b>, then tap a marker to remove it or tap the tracing to add one; the rhythm and the 3D model update.</div>
       <h3>Median beat vs model (QRS-aligned)</h3>
       <div class="cmpw"><canvas id="cmp"></canvas><canvas id="cmp-cur"></canvas></div>
       <div class="hint">Grey: recorded median beat. Green: model-predicted ECG (dipole forward model, single amplitude fit).</div>
