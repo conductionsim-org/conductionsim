@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s);
 const HE = window.HeartEngine, DG = window.ECGDigitizer, IP = window.ECGInterpret;
 const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
 const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null, t: 0, playing: true, speed: 0.12, mode: 'wave',
-  showCS: true, showPurk: true, transp: true, labels: true, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null };
+  showCS: true, showPurk: true, transp: true, labels: false, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null };
 window.__S = S;
 
 // ---------------------------------------------------------------- assets
@@ -676,7 +676,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   const TL = S.timeline;
   if (S.playing && TL) { S.t += dt * S.speed; if (S.t > TL.dur) S.t = 0; }
-  if (TL) { $('#seek').value = S.t; $('#tread').textContent = `${S.t.toFixed(3)} s` + (isFinite(S.tv) && S.tv > -1000 ? ` · beat time ${Math.round(S.tv - (S.sim ? S.sim.vmin : 0))} ms from QRS onset` : ''); }
+  if (TL) { $('#seek').value = S.t; $('#tread').textContent = `${S.t.toFixed(3)} s into recording` + (isFinite(S.tv) && S.tv > -1000 ? ` · beat time ${Math.round(S.tv - (S.sim ? S.sim.vmin : 0))} ms from QRS onset` : ''); }
   if (S.sim) updateColors(S.t);
   draw(); drawCursors();
   if (S.img && (S.playing || S._lastOv !== S.t)) { if (now - (S._ovT || 0) > 60) { drawOverlay(); S._ovT = now; S._lastOv = S.t; } }
@@ -706,8 +706,6 @@ function bindUI() {
   document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; });
   $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
   $('#t-transp').onchange = e => { S.transp = e.target.checked; }; $('#t-lab').onchange = e => { S.labels = e.target.checked; };
-  $('#t-clip').onchange = e => { S.clip = e.target.checked; $('#clip-off').disabled = !S.clip; G.slabKey = null; };
-  $('#clip-off').oninput = e => { S.clipOff = +e.target.value; G.slabKey = null; };
   const views = $('#views'); for (const k of Object.keys(CAMS)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { G.cam.yaw = CAMS[k][0]; G.cam.pitch = CAMS[k][1]; G.slabKey = null; }; views.appendChild(b); }
   for (const id of ['m-hr', 'm-pr', 'm-myo']) $('#' + id).oninput = e => { $('#' + id + '-v').textContent = id === 'm-myo' ? (+e.target.value).toFixed(2) : e.target.value; };
   for (const id of ['m-hr', 'm-pr', 'm-myo']) $('#' + id).onchange = () => applyPanel();
