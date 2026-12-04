@@ -3,33 +3,33 @@
    PICTURE: the live 3D heart mid-QRS, with a trace sweeping beneath it
    COLOUR/TYPE: night ink ground, paper-pink grid, signal red accent; system sans, tabular figures
    LAYOUT: hero split (words | heart), then ruled bands; stacks below 760px */
-:root{color-scheme:dark;--bg:#0a0c0b;--pn:#111413;--ln:#25302a;--ink:#e2e8e4;--mu:#97a69d;--red:#3ddc84;--grid:rgba(61,220,132,.05);--grid5:rgba(61,220,132,.10)}
+:root{color-scheme:dark;--bg:#0c0d0e;--pn:#141516;--ln:#2b2d30;--ink:#e6e7e8;--mu:#9da0a4;--red:#d6d8db;--trace:#7dff3a;--grid:rgba(255,255,255,.035);--grid5:rgba(255,255,255,.07)}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
-a{color:#8fe3b0}a:focus-visible,.cta:focus-visible{outline:2px solid #3ddc84;outline-offset:3px}
+a{color:#d0d3d6}a:focus-visible,.cta:focus-visible{outline:2px solid #c9ccd0;outline-offset:3px}
 h1,h2,h3{line-height:1.1;text-wrap:balance;margin:0}
 .wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
-.top{position:sticky;top:0;z-index:5;background:rgba(10,12,11,.86);backdrop-filter:blur(8px);border-bottom:1px solid var(--ln)}
+.top{position:sticky;top:0;z-index:5;background:rgba(12,13,14,.86);backdrop-filter:blur(8px);border-bottom:1px solid var(--ln)}
 .top .wrap{display:flex;align-items:center;gap:20px;height:60px}
 .brand{display:flex;gap:9px;align-items:center;color:var(--ink);text-decoration:none;font-weight:700;font-size:17px}
 .top nav{display:flex;gap:20px;margin-left:auto;flex-wrap:wrap}.top nav a{color:var(--mu);text-decoration:none}.top nav a:hover,.top nav a[aria-current]{color:var(--ink)}
-.top .cta{margin-left:auto}.cta{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:10px;background:var(--red);color:#05140b;text-decoration:none;font-weight:600}
-.cta.ghost{background:transparent;border:1px solid #36403a;color:var(--ink)}
+.top .cta{margin-left:auto}.cta{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:10px;background:var(--red);color:#111214;text-decoration:none;font-weight:600}
+.cta.ghost{background:transparent;border:1px solid #3b3e42;color:var(--ink)}
 .paper{background-color:var(--bg);background-image:linear-gradient(var(--grid5) 1px,transparent 1px),linear-gradient(90deg,var(--grid5) 1px,transparent 1px),linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:50px 50px,50px 50px,10px 10px,10px 10px}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.95fr);gap:40px;align-items:center;padding-top:56px;padding-bottom:40px}
 .hero h1{font-size:clamp(34px,5vw,54px);letter-spacing:-.02em}
-.hero p.lead{font-size:18px;color:#c7d0ca;max-width:34em;margin:18px 0 26px}
+.hero p.lead{font-size:18px;color:#c9cbce;max-width:34em;margin:18px 0 26px}
 .hero .btns{display:flex;gap:12px;flex-wrap:wrap}
 .hero figure{margin:0;position:relative}
 .hero figure img{width:100%;height:auto;display:block;border-radius:18px;-webkit-mask-image:radial-gradient(closest-side,#000 72%,transparent 100%);mask-image:radial-gradient(closest-side,#000 72%,transparent 100%)}
 .trace{position:absolute;left:-4%;width:108%;bottom:6%;height:80px;overflow:visible}
-.trace path{fill:none;stroke:var(--red);stroke-width:2.4;stroke-linejoin:round;stroke-dasharray:1400;stroke-dashoffset:1400;animation:sweep 3.2s linear infinite}
+.trace path{fill:none;stroke:var(--trace);stroke-width:2.4;stroke-linejoin:round;stroke-dasharray:1400;stroke-dashoffset:1400;animation:sweep 3.2s linear infinite}
 @keyframes sweep{to{stroke-dashoffset:0}}
 .small{font-size:13px;color:var(--mu)}
 .band{padding:clamp(40px,6vw,80px) 0;border-top:1px solid var(--ln)}
 .band h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:14px}
-.band .intro{color:#c7d0ca;max-width:42em;margin:0 0 28px}
+.band .intro{color:#c9cbce;max-width:42em;margin:0 0 28px}
 .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;counter-reset:s}
 .steps div{border-top:2px solid var(--red);padding-top:14px}
 .steps h3{font-size:19px;margin-bottom:6px}
