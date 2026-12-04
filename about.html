@@ -6,7 +6,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Methods · ConductionSim</title>
-<meta name="description" content="How ConductionSim reads a 12-lead EKG, identifies the conduction pattern and simulates activation on a 3D heart — methods, limitations, references and credits.">
+<meta name="description" content="Limitations, references and credits for ConductionSim, the educational 3D cardiac conduction simulator.">
 <link rel="canonical" href="https://conductionsim.org/about.html">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="Methods · ConductionSim"><meta property="og:description" content="How ConductionSim reads a 12-lead EKG, identifies the conduction pattern and simulates activation on a 3D heart — methods, limitations, references and credits."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image">
@@ -19,25 +19,8 @@
   <a class="cta" href="sim.html">Open the simulator</a>
 </div></header>
 <main class="band" style="border-top:0"><div class="wrap prose">
-<h1 style="font-size:clamp(30px,4vw,44px)">How ConductionSim works</h1>
-<p>ConductionSim couples an image digitiser, a rule-based EKG interpreter and a fast conduction model on an anatomical heart. Everything runs in the browser; no data is sent to a server.</p>
-
-<h2>1. Reading the EKG</h2>
-<p>The page (PDF or image) is separated into trace ink and grid ink. The millimetre grid is calibrated from its spacing, checked against the 10-second width of a standard printout, and calibration pulses or lead-change marks locate each row. Each lead is traced, baseline wander is removed and beats are found from QRS slope energy, in the spirit of derivative-and-threshold detectors. Median beats give the QRS onset and offset, PR interval, QT (tangent method) and frontal axis. Users can correct row placement by dragging the guides on the overlay.</p>
-
-<h2>2. Interpreting the pattern</h2>
-<ul>
-<li><b>Bundle branch block</b> — QRS width with V1, I and V6 morphology. LBBB timing (transseptal delay ~40 ms, posterolateral wall last) and strict criteria follow Sundar et al.</li>
-<li><b>Fascicular block</b> — frontal axis ≤ −45° (anterior) or ≥ +100° (posterior) without bundle branch block.</li>
-<li><b>Ventricular tachycardia</b> — wide, regular, rapid complexes without consistent P waves. The exit region is assigned from bundle branch pattern, axis, precordial concordance and transition (Josephson &amp; Callans 2005; Haqqani et al. 2009; outflow-tract algorithms), then refined by comparing the recorded QRS with model templates from candidate exit sites, after the 16-segment template approach of Sapp et al. (2017).</li>
-</ul>
-
-<h2>3. The heart and conduction model</h2>
-<p>The anatomical surface (credited below) was voxelised; ventricular walls, septum and cavities, atrial walls and the interatrial septum were derived from it. The conduction system follows standard anatomy — sinus node at the superior cavoatrial junction, Bachmann's bundle and crista terminalis, AV node at the apex of Koch's triangle, His bundle along the septal crest, left bundle with anterior, posterior and septal fascicles, right bundle with moderator band — and a Purkinje network grown over the endocardium from the fascicles (Ijiri et al. 2008; Liu &amp; Cherry 2015), sparing the basal septum, posterobasal LV and RV outflow tract. Placement draws on 3D imaging of the human conduction system (Stephenson et al. 2017; Chen et al. 2025).</p>
-<p>Activation is solved as fastest arrival over this graph: Purkinje ~2.5 m/s, bundles ~2 m/s, His 1.5 m/s, ventricular myocardium ~0.6 m/s, atrial myocardium ~1.15 m/s, with Purkinje–muscle junction delays. Normal sinus conduction gives earliest LV activation in the mid-septum and latest activation at the posterobasal LV, a QRS of about 85 ms and His-to-muscle time of about 40 ms, consistent with Durrer's measurements as used by Kloosterman et al. (2025) and with Boulakia et al. (2009).</p>
-<p>Recovery times add an action potential duration with an apex-to-base gradient (Meijborg et al. 2014; Kloosterman et al. 2025), a transmural gradient and later septal recovery. The model EKG is computed from the resulting dipole sources: limb leads as projections of the heart vector, chest leads from near-field potentials.</p>
-
-<h2>Limitations</h2>
+<h1 style="font-size:clamp(30px,4vw,44px)">Limitations</h1>
+<p>ConductionSim is a teaching simulation. Keep these limits in mind:</p>
 <ul>
 <li>One generic heart: patient anatomy, scar and chamber size are not modelled.</li>
 <li>Conduction is isotropic; fibre direction is ignored.</li>
