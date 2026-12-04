@@ -170,7 +170,10 @@ function modelTimes(t) {
   let tv;
   if (k < 0) tv = -1e4; else tv = (t - TL.onsets[k]) * 1000 + vmin;
   let ta = tv;
-  if (S.sim.dissociated) { const rr = TL.atrialRR || 800; ta = ((t * 1000 + 10000 * rr) % rr); }
+  if (TL.aOnsets) { // atrial activations on their own timeline (P waves: blocked, dissociated or variable PR)
+    let j = -1; for (let i = 0; i < TL.aOnsets.length; i++) if (TL.aOnsets[i] <= t) j = i;
+    ta = j < 0 ? -1e4 : (t - TL.aOnsets[j]) * 1000;
+  } else if (S.sim.dissociated) { const rr = TL.atrialRR || 800; ta = ((t * 1000 + 10000 * rr) % rr); }
   return { tv, ta, k };
 }
 
@@ -180,8 +183,10 @@ function updateColors(t) {
   const at = sim.at, rt = sim.rt, atA = sim.atAtr;
   const tmp = [0, 0, 0];
   const af = S.scen && S.scen.rhythm === 'af';
+  const fl = S.timeline && S.timeline.flutter ? flutterMap() : null, flCL = fl ? S.timeline.flutter.cl : 0;
   const nodeCol = (i, out, o) => {
     const atrial = A.typ[i] >= 4;
+    if (atrial && fl) { const ph = ((t * 1000 - fl[i]) % flCL + flCL) % flCL; stateColor(ph, 0, Math.min(150, flCL * 0.7), true, out, o); return; }
     if (atrial && af) { // fibrillatory: chaotic multiple wavelets
       const ph = (t * (6.5 + 2 * Math.sin(i * 0.37)) + Math.sin(i * 12.9898) * 43758.5453 % 1 + 4) % 1;
       const ph2 = (H.pos[3*i] * 0.05 + H.pos[3*i+1] * 0.04 + t * 7.3 + Math.sin(i) * 0.3) % 1;
@@ -206,7 +211,7 @@ function updateColors(t) {
     if (nd >= 0) a = at[N + nd]; else { const i = -1 - nd; a = (atA ? atA[i] : at[i]); }
     const tau = (nd < 0 && (S.sim.dissociated)) ? ta : (nd < 0 ? ta : tv);
     let k = 0.28;
-    if (af && nd < 0) k = 0.28;
+    if ((af || fl) && nd < 0) k = 0.28;
     else if (isFinite(a)) { const d = tau - a; if (d >= 0 && d < 25) k = 1.6 - d / 25 * 0.6; else if (d >= 25 && d < 200) k = 0.55; }
     if (cl === 1 && isFinite(a) && tau >= a - S.sim.avnDelay && tau < a) k = 0.9 + 0.5 * Math.sin(tau * 0.15) ** 2; // AV-nodal delay glow
     G.csCol[3*q] = Math.min(1, base[0] * k); G.csCol[3*q+1] = Math.min(1, base[1] * k); G.csCol[3*q+2] = Math.min(1, base[2] * k);
@@ -344,9 +349,11 @@ function calibrate() {
 }
 
 function toEngine(sc) {
-  const e = { rhythm: sc.rhythm === 'af' || sc.rhythm === 'sinus' ? 'sinus' : sc.rhythm, blocks: sc.blocks || {}, myoCV: sc.myoCV, focus: sc.focus };
+  const conducted = ['af', 'sinus', 'afl', 'wenck', 'mobitz2', 'avb2', 'pac'];
+  const e = { rhythm: conducted.includes(sc.rhythm) ? 'sinus' : sc.rhythm, blocks: sc.blocks || {}, myoCV: sc.myoCV, focus: sc.focus };
   const pr = sc.pr || 160; e.avnDelay = Math.max(15, pr - S.prBase);
   if (sc.rhythm === 'junctional') { e.rhythm = 'chb'; const his = S.H.N + 3; e.focus = [his]; }
+  if (sc.rhythm === 'chb' && !(e.focus && e.focus.length)) e.focus = sc.escape === 'ventricular' ? [firstInSegments([22])] : [S.H.N + 3]; // escape focus
   const rr = 60000 / (sc.hr || 70);
   const qt = sc.qt || 400 * Math.sqrt(rr / 1000);
   e.repol = { apdV: Math.max(150, 270 + (qt - S.qtBase)) };
@@ -361,9 +368,12 @@ function runScenario(sc, opt) {
   const t0 = performance.now();
   S.sim = HE.simulate(S.H, e);
   S.sim.avnDelay = e.avnDelay;
-  if (S.scen.rhythm === 'af') { // no organised P wave in the model ECG
+  // a conducted beat supplies the P-wave shape for rhythms whose own model beat has none (dissociated, escape)
+  if (!S.simP || S.simPkey !== S.prBase) { S.simP = HE.simulate(S.H, { rhythm: 'sinus', blocks: {}, avnDelay: 60 }); S.simPkey = S.prBase; }
+  if (['af', 'afl'].includes(S.scen.rhythm)) { // no organised P wave in the model ECG
     for (const k of LEADS) { const L = S.sim.ecg.leads[k]; for (let b = 0; b < S.sim.vmin - 5; b++) L[b] = 0.03 * Math.sin(b * 0.045 + k.length) * Math.sin(b * 0.017); }
   }
+  S.flMap = null;
   if (!opt.keepTimeline || !S.timeline) buildTimeline();
   else if (!S.rec) buildTimeline();
   S.simMs = performance.now() - t0;
@@ -371,20 +381,61 @@ function runScenario(sc, opt) {
 }
 
 function buildTimeline() {
-  // recording-derived beat onsets, or synthetic beats at the scenario rate
+  // ventricular beat onsets (time at which ventricular activation starts) and, where the atria run on their own
+  // schedule, atrial activation times (SA firing) or a flutter circuit
   const sc = S.scen, dur = S.rec ? S.rec.duration : 10;
-  let onsets = [];
+  const vmin = S.sim ? S.sim.vmin / 1000 : 0.2;
+  let onsets = [], aOnsets = null, flutter = null;
+  const rr = 60 / (sc.hr || 70);
   if (S.rec && S.meas && S.meas.ok && S.meas.beatTimes.length) {
-    const off = (S.meas.pre - S.meas.on) / S.meas.fs;
-    onsets = S.meas.beatTimes.map(b => b - off);
+    const m = S.meas, off = (m.pre - m.on) / m.fs;
+    onsets = m.beatTimes.map(b => b - off);
+    if (sc.rhythm === 'afl') flutter = { cl: 60000 / ((sc.flutter && sc.flutter.rate) || 300) };
+    else if (sc.rhythm !== 'af' && m.pBeats && m.pBeats.length >= 2) {
+      // P-wave peaks -> SA firing: the model P wave peaks ~(onset offset + 15 ms) after the SA node fires
+      const pk = (m.atrial ? m.atrial.onOff : 22) / m.fs + 0.015 + 0.03;
+      aOnsets = m.pBeats.map(p => p.t - pk).sort((x, y) => x - y);
+    }
   } else {
-    const rr = 60 / (sc.hr || 70);
-    const vmin = S.sim ? S.sim.vmin / 1000 : 0.2;
-    if (sc.rhythm === 'af') { let t = 0.25; const rng = mulberry(7); while (t < dur) { onsets.push(t); t += rr * (0.65 + 0.7 * rng()); } }
-    else for (let t = vmin + 0.05; t < dur; t += rr) onsets.push(t);
+    const pr0 = sc.pr || 160, rng = mulberry(7);
+    const conducted = (aOn, pr) => onsets.push(aOn + vmin + (pr - pr0) / 1000);
+    if (sc.rhythm === 'af') { let t = 0.25; while (t < dur) { onsets.push(t); t += rr * (0.65 + 0.7 * rng()); } }
+    else if (sc.rhythm === 'afl') { // typical flutter, fixed conduction ratio
+      const cl = sc.flutterCL || 220, ratio = sc.ratio || 2; flutter = { cl };
+      for (let k = 0, t = 0.1; t < dur; k++, t += cl / 1000) if (k % ratio === 0) onsets.push(t + vmin);
+    } else if (sc.rhythm === 'wenck' || sc.rhythm === 'mobitz2' || sc.rhythm === 'avb2') {
+      const pp = 60 / (sc.atrialRate || 80); aOnsets = [];
+      // Wenckebach 4:3 with decremental PR increments; Mobitz II 3:2 with fixed PR; 2:1 every other P
+      const cyc = sc.rhythm === 'wenck' ? 4 : sc.rhythm === 'mobitz2' ? 3 : 2; const prs = sc.rhythm === 'wenck' ? [pr0, pr0 + 110, pr0 + 160] : [pr0, pr0];
+      for (let k = 0, t = 0.1; t < dur; k++, t += pp) { aOnsets.push(t); const j = k % cyc; if (j < cyc - 1) conducted(t, prs[Math.min(j, prs.length - 1)]); }
+    } else if (sc.rhythm === 'chb') {
+      aOnsets = []; for (let t = 0.1; t < dur; t += 60 / (sc.atrialRate || 80)) aOnsets.push(t);
+      for (let t = 0.35; t < dur; t += rr) onsets.push(t + vmin);
+    } else if (sc.rhythm === 'vt' || sc.rhythm === 'focal' || sc.rhythm === 'junctional') { for (let t = vmin + 0.05; t < dur; t += rr) onsets.push(t); }
+    else { aOnsets = []; for (let t = 0.05; t < dur; t += rr) { aOnsets.push(t); conducted(t, pr0); } }
   }
-  S.timeline = { dur, onsets, atrialRR: 60000 / 72 };
+  S.timeline = { dur, onsets, aOnsets, flutter, atrialRR: sc.atrialRate ? 60000 / sc.atrialRate : 60000 / 72 };
   renderBeatTicks();
+}
+// typical (counter-clockwise) flutter: right-atrial activation phase = angle around the tricuspid annulus;
+// the left atrium follows passively from the septum. Returns per-node delay (ms) within the flutter cycle.
+function flutterMap() {
+  const TL = S.timeline; if (S.flMap && S.flMap.cl === TL.flutter.cl) return S.flMap.off;
+  const H = S.H, A = H.A, N = H.N, cl = TL.flutter.cl, P = H.pos, sim = S.simP || S.sim;
+  const cen = seg => { let x = 0, y = 0, z = 0, c = 0; for (let i = 0; i < N; i++) if (A.seg[i] === seg || (Array.isArray(seg) && seg.includes(A.seg[i]))) { x += P[3*i]; y += P[3*i+1]; z += P[3*i+2]; c++; } return c ? [x / c, y / c, z / c] : [0, 0, 0]; };
+  const ra = cen(30), rv = cen([20, 21, 22]); let ax = [rv[0] - ra[0], rv[1] - ra[1], rv[2] - ra[2]]; const al = Math.hypot(...ax) || 1; ax = ax.map(v => v / al);
+  // reference direction in the annulus plane: toward the interatrial septum
+  const sp = cen(32); let r0 = [sp[0] - ra[0], sp[1] - ra[1], sp[2] - ra[2]]; const d0 = r0[0] * ax[0] + r0[1] * ax[1] + r0[2] * ax[2]; r0 = r0.map((v, k) => v - d0 * ax[k]); const l0 = Math.hypot(...r0) || 1; r0 = r0.map(v => v / l0);
+  const r1 = [ax[1] * r0[2] - ax[2] * r0[1], ax[2] * r0[0] - ax[0] * r0[2], ax[0] * r0[1] - ax[1] * r0[0]];
+  const off = new Float32Array(N); let laMin = Infinity;
+  for (let i = 0; i < N; i++) if (A.typ[i] >= 4 && A.seg[i] !== 31) {
+    const v = [P[3*i] - ra[0], P[3*i+1] - ra[1], P[3*i+2] - ra[2]]; const ang = Math.atan2(v[0] * r1[0] + v[1] * r1[1] + v[2] * r1[2], v[0] * r0[0] + v[1] * r0[1] + v[2] * r0[2]);
+    off[i] = ((ang + Math.PI) / (2 * Math.PI)) * cl;
+  }
+  for (let i = 0; i < N; i++) if (A.typ[i] >= 4 && A.seg[i] === 31 && isFinite(sim.at[i])) laMin = Math.min(laMin, sim.at[i]);
+  const septPhase = 0.5 * cl; // the circuit passes the septum half-way round
+  for (let i = 0; i < N; i++) if (A.typ[i] >= 4 && A.seg[i] === 31) off[i] = septPhase + (isFinite(sim.at[i]) ? sim.at[i] - laMin : 40);
+  S.flMap = { cl, off }; return off;
 }
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
@@ -482,7 +533,7 @@ async function analyseImage(opts) {
   if (S.rowOverride) o.rows = S.rowOverride;
   let D;
   try { D = DG.digitize(im, o); } catch (err) { setStatus('Digitisation failed: ' + err.message, true); return; }
-  S.dig = D;
+  S.dig = D; S.pList = null;
   $('#sel-layout').dataset.auto = D.layout;
   const m = DG.measure(D);
   if (!m.ok) { setStatus('Could not find usable lead traces — adjust layout / rows (drag the blue row lines) and re-analyse.', true); drawOverlay(); return; }
@@ -506,8 +557,8 @@ async function analyseImage(opts) {
   } else { setMarkers([]); runScenario(sc, { keepTimeline: true }); }
   buildTimeline(); S.t = S.timeline.onsets[0] ? Math.max(0, S.timeline.onsets[0] - 0.25) : 0;
   if (!S.sampleName) $('#sel-demo').value = '';
-  setStatus((S.sampleName ? 'Sample ECG (' + S.sampleName + '): ' : '') + `Analysed ${D.layout} layout · ${D.pxPerMm.toFixed(2)} px/mm (${D.calNote}) · ${m.nBeats} beats. Check the overlay; drag blue row lines if a lead is mis-traced.`);
-  drawOverlay(); showTab('ecg');
+  setStatus((S.sampleName ? 'Sample ECG (' + S.sampleName + '): ' : '') + (sc.lowQuality ? 'Low tracing quality — check the overlay. ' : '') + `Analysed ${D.layout} layout · ${D.pxPerMm.toFixed(2)} px/mm (${D.calNote}) · ${m.nBeats} beats. Check the overlay; drag blue row lines if a lead is mis-traced.`);
+  drawOverlay(); showTab('ecg'); updatePSum();
 }
 function firstInSegments(segs) { const A = S.H.A; for (let i = 0; i < S.H.N; i++) if (A.typ[i] <= 3 && A.endo[i] && segs.includes(A.seg[i])) return i; return 0; }
 
@@ -527,6 +578,18 @@ function drawOverlay() {
     x.font = `${12 * lw}px system-ui`; x.fillStyle = '#0a7d3b';
     for (const col of D.debug.cols) { x.strokeStyle = 'rgba(10,125,59,.5)'; x.lineWidth = lw; x.strokeRect(col[0], col[2], col[1] - col[0], col[3] - col[2]); x.fillText(col[4].replace('*', ' (rhythm)'), col[0] + 3 * lw, col[2] + 13 * lw); }
   }
+  // P-wave markers on the rhythm strip(s) and lead II window
+  if (S.meas && S.meas.pBeats) {
+    S.pMarks = [];
+    for (const col of D.debug.cols) {
+      if (!(col[4].endsWith('*') || col[4] === 'II')) continue;
+      const pps = col[7] || D.pxPerMm * D.speed, yb = D.rows[col[6]] - 7.5 * D.pxPerMm;
+      for (const p of S.meas.pBeats) { const xx = col[5] + p.t * pps; if (xx < col[0] || xx > col[1]) continue;
+        const r = 6 * lw; x.beginPath(); x.moveTo(xx - r, yb - r * 1.4); x.lineTo(xx + r, yb - r * 1.4); x.lineTo(xx, yb); x.closePath();
+        x.fillStyle = p.user ? '#ffffff' : '#2b2e33'; x.strokeStyle = p.user ? '#2b2e33' : '#ffffff'; x.lineWidth = 1.5 * lw; x.fill(); x.stroke();
+        S.pMarks.push({ t: p.t, x: xx, y: yb }); }
+    }
+  }
   x.strokeStyle = 'rgba(40,110,255,.85)'; x.lineWidth = 1.5 * lw; x.setLineDash([6 * lw, 4 * lw]);
   for (const y of D.rows) { x.beginPath(); x.moveTo(0, y); x.lineTo(c.width, y); x.stroke(); }
   x.setLineDash([]);
@@ -534,21 +597,47 @@ function drawOverlay() {
   const t = S.t; const pxs = D.pxPerMm * D.speed;
   x.strokeStyle = '#4a4f56'; x.lineWidth = 2.2 * lw; x.fillStyle = 'rgba(74,79,86,.14)';
   for (const col of D.debug.cols) {
-    const xa = col[5]; const xc = xa + t * pxs;
+    const xa = col[5]; const xc = xa + t * (col[7] || pxs);
     if (xc >= col[0] && xc <= col[1]) { x.fillRect(xc - 6 * lw, col[2], 12 * lw, col[3] - col[2]); x.beginPath(); x.moveTo(xc, col[2]); x.lineTo(xc, col[3]); x.stroke(); }
   }
   S.ovScale = sc;
+}
+// P-wave editing: tap a marker to remove it, tap the tracing to add a P wave at that time
+function editP(px, py) {
+  const D = S.dig, tolX = 11 / S.ovScale, tolY = 16 / S.ovScale; // css px around the marker
+  let list = (S.pList || S.meas.pBeats.map(p => p.t)).slice();
+  const hit = (S.pMarks || []).filter(m => Math.abs(m.x - px) < tolX && py > m.y - 2 * tolY && py < m.y + 0.5 * tolY).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px))[0];
+  if (hit) list = list.filter(t => Math.abs(t - hit.t) > 0.004);
+  else {
+    const col = D.debug.cols.find(c => px >= c[0] && px <= c[1] && py >= c[2] && py <= c[3]); if (!col) return;
+    const t = (px - col[5]) / (col[7] || D.pxPerMm * D.speed); if (list.some(q => Math.abs(q - t) < 0.08)) return; list.push(t);
+  }
+  S.pList = list.sort((a, b) => a - b); remeasure();
+}
+function remeasure() {
+  const D = S.dig; if (!D) return;
+  const m = DG.measure(D, S.pList ? { pOverride: S.pList } : {}); if (!m.ok) return;
+  S.meas = m; const out = IP.interpret(m); S.interp = out; const sc = out.scenario;
+  if (sc.rhythm === 'vt') runScenario(Object.assign({}, sc, { focus: [firstInSegments(sc.vt.segments)] }), { keepTimeline: true });
+  else { setMarkers([]); runScenario(sc, { keepTimeline: true }); }
+  buildTimeline(); drawStrip(); drawOverlay(); renderFindings(); updatePSum();
+  const rf = out.findings.find(f => f.k === 'Rhythm'); setStatus((S.pList ? 'P waves edited — ' : '') + (rf ? rf.v : ''));
+}
+function updatePSum() {
+  const m = S.meas; $('#btn-pedit').disabled = !(S.dig && m && m.ok);
+  $('#btn-pauto').hidden = !S.pList; $('#p-sum').textContent = m && m.ok && m.pBeats ? `${m.pBeats.length} P wave${m.pBeats.length === 1 ? '' : 's'}${S.pList ? ' (edited)' : ''}` : '';
 }
 function overlayRowDrag() {
   const cnv = $('#ecg-img'); let drag = -1;
   const toImg = e => { const r = cnv.getBoundingClientRect(); return [(e.clientX - r.left) / S.ovScale, (e.clientY - r.top) / S.ovScale]; };
   cnv.addEventListener('pointerdown', e => {
     if (!S.dig) return; const [px, py] = toImg(e); const rows = S.dig.rows;
+    if (S.pEdit && S.meas && S.meas.ok) { editP(px, py); return; }
     let bi = -1, bd = 12 / S.ovScale; rows.forEach((y, i) => { if (Math.abs(y - py) < bd) { bd = Math.abs(y - py); bi = i; } });
     if (bi >= 0) { drag = bi; S.rowOverride = rows.slice(); cnv.setPointerCapture(e.pointerId); }
     else { // click on a trace: seek to that time
       const D = S.dig; const col = D.debug.cols.find(c => px >= c[0] && px <= c[1] && py >= c[2] && py <= c[3]);
-      if (col) { S.t = Math.max(0, (px - col[5]) / (D.pxPerMm * D.speed)); S.playing = false; syncPlay(); }
+      if (col) { S.t = Math.max(0, (px - col[5]) / (col[7] || D.pxPerMm * D.speed)); S.playing = false; syncPlay(); }
     }
   });
   cnv.addEventListener('pointermove', e => { if (drag < 0) return; const [, py] = toImg(e); S.rowOverride[drag] = py; S.dig.rows[drag] = py; drawOverlay(); });
@@ -565,13 +654,20 @@ function drawStrip() {
   // build model lead II over the recording timeline
   // model lead II along the recording timeline, using the same beat mapping as the 3D animation
   const n = Math.round(dur * 250), y = new Float32Array(n);
+  const split = TL.aOnsets || TL.flutter || S.scen.rhythm === 'af'; const cut = Math.round(vmin - 12);
   for (let i = 0, k = -1; i < n; i++) {
     const t = i / 250;
     while (k + 1 < TL.onsets.length && TL.onsets[k + 1] - vmin / 1000 <= t) k++;
     if (k < 0) continue;
     const tau = Math.round((t - TL.onsets[k]) * 1000 + vmin);
-    if (tau >= 0 && tau < L.length) y[i] = L[tau];
+    if (tau >= (split ? cut : 0) && tau < L.length) y[i] = L[tau];
   }
+  if (TL.aOnsets) { // P waves at each atrial activation (from a conducted beat's atrial part)
+    const LP = (S.simP || S.sim).ecg.leads.II, pEnd = Math.round((S.simP || S.sim).vmin - 12);
+    for (const a of TL.aOnsets) { const i0 = Math.round(a * 250); for (let k = 0; k * 4 < pEnd; k++) { const i = i0 + k; if (i >= 0 && i < n) y[i] += LP[k * 4] || 0; } }
+  } else if (TL.flutter) { // negative sawtooth flutter waves in II
+    const cl = TL.flutter.cl; for (let i = 0; i < n; i++) { const ph = ((i * 4) % cl) / cl; y[i] += ph < 0.75 ? 0.08 - 0.28 * ph / 0.75 : -0.2 + 0.28 * (ph - 0.75) / 0.25; }
+  } else if (S.scen.rhythm === 'af') { for (let i = 0; i < n; i++) y[i] += 0.035 * Math.sin(i * 0.19) * Math.sin(i * 0.071 + 1) + 0.02 * Math.sin(i * 0.31); }
   S.stripY = y;
   // measured rhythm strip if present
   let meas = null; if (S.rec && S.dig && S.dig.segs.rhythm && S.dig.segs.rhythm.length) { const r = S.dig.segs.rhythm.find(s => s.name === 'II') || S.dig.segs.rhythm[0]; meas = r; }
@@ -656,13 +752,18 @@ const DEMOS = {
   rbbb: { label: 'Right bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { RBB: 1 } }, note: 'RV free wall activated late through septal myocardium.' },
   lafb: { label: 'Left anterior fascicular block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { LAF: 1 } }, note: 'Anterosuperior LV activated via the posterior fascicle.' },
   af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Chaotic atrial wavelets; irregular conduction through the AV node.' },
+  afl: { label: 'Atrial flutter, 2:1 conduction', sc: { rhythm: 'afl', hr: 136, pr: 160, flutterCL: 220, ratio: 2 }, note: 'Counter-clockwise macro-reentry around the tricuspid annulus (cycle 220 ms, ~270/min); every second flutter wave conducts.' },
+  wenck: { label: 'Second-degree AV block, Mobitz I (Wenckebach)', sc: { rhythm: 'wenck', hr: 60, atrialRate: 80, pr: 180 }, note: 'AV-nodal conduction slows beat by beat (PR 180 → 290 → 340 ms) until one P wave is blocked (4:3).' },
+  mobitz2: { label: 'Second-degree AV block, Mobitz II', sc: { rhythm: 'mobitz2', hr: 53, atrialRate: 80, pr: 170 }, note: 'Constant PR; every third P wave fails to conduct (infranodal block, 3:2).' },
+  avb2: { label: 'Second-degree AV block, 2:1', sc: { rhythm: 'avb2', hr: 40, atrialRate: 80, pr: 170 }, note: 'Every other P wave is blocked; Mobitz type cannot be told from 2:1 conduction alone.' },
+  chb: { label: 'Complete heart block', sc: { rhythm: 'chb', hr: 38, atrialRate: 78, escape: 'junctional' }, note: 'Atria and ventricles beat independently: sinus P waves at 78/min, junctional escape at 38/min.' },
   vt_rvot: { label: 'Outflow-tract VT (RVOT)', sc: { rhythm: 'vt', hr: 170, vtSegs: [23] }, note: 'LBBB-like, inferior axis, late transition (Haqqani 2009).' },
   vt_apex: { label: 'Scar VT, LV apical exit', sc: { rhythm: 'vt', hr: 160, vtSegs: [16, 17] }, note: 'RBBB-like, superior axis, QS V4–V6 (Josephson & Callans 2005).' },
   vt_inf: { label: 'Scar VT, LV inferobasal exit', sc: { rhythm: 'vt', hr: 150, vtSegs: [4] }, note: 'Superior axis; positive precordial forces with posterobasal exit.' }
 };
 function loadDemo(k) {
   const d = DEMOS[k]; if (!d) return;
-  S.rec = null; S.meas = null; S.interp = null; S.img = null; S.dig = null; drawOverlay();
+  S.rec = null; S.meas = null; S.interp = null; S.img = null; S.dig = null; S.pList = null; drawOverlay(); updatePSum();
   const sc = JSON.parse(JSON.stringify(d.sc));
   if (sc.vtSegs) { sc.focus = [firstInSegments(sc.vtSegs)]; setMarkers(sc.focus); } else setMarkers([]);
   runScenario(sc); buildTimeline(); S.t = 0; setStatus(d.label + ' — drag the seek bar or press play.');
@@ -701,6 +802,8 @@ function bindUI() {
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.t));
   for (const id of ['#sel-layout', '#sel-speed', '#sel-gain']) $(id).onchange = () => { S.rowOverride = null; analyseImage(); };
   $('#btn-reanalyse').onclick = () => { S.rowOverride = null; analyseImage(); };
+  $('#btn-pedit').onclick = () => { S.pEdit = !S.pEdit; $('#btn-pedit').setAttribute('aria-pressed', S.pEdit); $('#ecg-wrap').classList.toggle('pedit', S.pEdit); setStatus(S.pEdit ? 'Edit P waves: tap a ▼ marker to remove it, or tap the tracing where a P wave is to add one.' : 'P-wave editing off.'); };
+  $('#btn-pauto').onclick = () => { S.pList = null; remeasure(); };
   $('#chk-trace').onchange = drawOverlay;
   document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; });
   $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
@@ -723,7 +826,7 @@ async function boot() {
     calibrate();
     initGL(); bindUI();
     const q = new URLSearchParams(location.search).get('sample');
-    if (q && /^[a-z0-9]+$/.test(q)) { loadDemo('normal'); const o = $('#sel-demo').querySelector(`option[value="sample:${q}"]`); if (o) { $('#sel-demo').value = o.value; loadSample(q, o.textContent.replace(/^Sample ECG — /, '')); } }
+    if (q && /^[a-z0-9-]+$/.test(q)) { loadDemo('normal'); const o = $('#sel-demo').querySelector(`option[value="sample:${q}"]`); if (o) { $('#sel-demo').value = o.value; loadSample(q, o.textContent.replace(/^Sample ECG — /, '')); } }
     else { $('#sel-demo').value = 'normal'; loadDemo('normal'); }
     syncPlay();
     $('#loading').remove();

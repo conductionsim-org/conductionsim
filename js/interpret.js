@@ -20,6 +20,7 @@
     let irr = 0;
     if (m.rr && m.rr.length > 3) { const d = []; for (let i = 1; i < m.rr.length; i++) d.push(Math.abs(m.rr[i] - m.rr[i - 1])); d.sort((a, b) => a - b); irr = d[d.length >> 1] / (m.rrMed || 1000); }
     const sc = { rhythm: 'sinus', hr: Math.round(hr), blocks: {}, notes: [] };
+    if (m.quality != null && m.quality < 0.5) { sc.lowQuality = true; F.push({ k: 'Tracing quality', v: 'Low: treat the rhythm call with caution', d: `only ${Math.round(m.quality * 100)} % of beats match their lead's own template, so the extracted traces are noisy. Check the overlay and the ▼ P-wave markers (edit them if needed), or use a flatter, better-lit photo or a PDF.` }); }
     F.push({ k: 'Rate', v: `${Math.round(hr)} bpm`, d: `median RR ${Math.round(m.rrMed || 0)} ms from ${m.nBeats} detected beats` });
     F.push({ k: 'QRS duration', v: `${Math.round(qrs)} ms`, d: wide ? 'wide (≥120 ms)' : 'narrow' });
     F.push({ k: 'Frontal QRS axis', v: `${Math.round(axis)}°`, d: axisLabel(axis) });
@@ -33,20 +34,20 @@
     const inferior = ['II', 'III', 'aVF'].filter(k => ar[k] != null);
     const infPos = inferior.length && inferior.every(k => ar[k] > 0), infNeg = inferior.length && inferior.every(k => ar[k] < 0);
 
-    // --- rhythm class
-    if (wide && hr > 100 && !m.pPresent && irr < 0.12) {
-      sc.rhythm = 'vt';
+    // --- rhythm class (beat-by-beat P waves, AV relationship, atrial spectrum)
+    const R = classifyRhythm(m, irr);
+    let dx = R.dx;
+    if (wide && hr > 100 && !R.organisedP && irr < 0.12 && dx !== 'afl') {
+      dx = 'vt'; sc.rhythm = 'vt';
       F.push({ k: 'Rhythm', v: 'Wide-complex regular tachycardia, no consistent P waves', d: 'treated as monomorphic VT (aberrant SVT cannot be excluded from the surface ECG alone)', ref: 'Josephson & Callans 2005' });
       sc.vt = localizeVT(m, F, { v1, allPos, allNeg, transition, infPos, infNeg, axis, qrs });
-    } else if (!m.pPresent && irr >= 0.12) {
-      sc.rhythm = 'af';
-      F.push({ k: 'Rhythm', v: 'Irregularly irregular, no discrete P waves', d: 'atrial fibrillation pattern: chaotic atrial activation with irregular AV-nodal conduction' });
-    } else if (!m.pPresent && hr < 50 && !wide) {
-      sc.rhythm = 'junctional';
-      F.push({ k: 'Rhythm', v: 'Slow narrow-complex rhythm without P waves', d: 'modelled as junctional (His-bundle) escape' });
     } else {
-      F.push({ k: 'Rhythm', v: m.pPresent ? (hr > 100 ? 'Sinus tachycardia' : hr < 60 ? 'Sinus bradycardia' : 'Sinus rhythm') : 'Supraventricular rhythm (P waves not clearly identified)', d: m.pPresent ? 'P wave precedes each QRS' : 'atrial activation modelled from the sinus node' });
+      sc.rhythm = R.rhythm; Object.assign(sc, R.sc || {});
+      F.push({ k: 'Rhythm', v: R.label, d: R.detail, ref: R.ref });
+      if (R.extra) for (const e of R.extra) F.push(e);
     }
+    const pCount = m.pBeats ? m.pBeats.length : 0;
+    if (m.av) F.push({ k: 'P waves', v: `${pCount} found${m.edited ? ' (edited)' : ''}`, d: m.av.ppMed ? `atrial cycle ${Math.round(m.av.ppMed)} ms (${Math.round(60000 / m.av.ppMed)}/min); ${Math.round(m.av.fracCond * 100)} % of QRS complexes have a P wave 80–480 ms before them${m.av.blocked ? `; ${m.av.blocked} P wave${m.av.blocked > 1 ? 's' : ''} not followed by a QRS` : ''}` : 'no regular atrial activity identified' });
 
     // --- intraventricular conduction (for conducted rhythms)
     if (sc.rhythm !== 'vt') {
@@ -76,7 +77,80 @@
     }
     if (m.qt) sc.qt = m.qt;
     sc.qrs = qrs;
-    return { scenario: sc, findings: F };
+    return { scenario: sc, findings: F, dx };
+  }
+
+  // Rhythm from beat-level features. dx is a coarse class (sinus, 1avb, pac, af, afl, 2avb, 3avb, junctional, other);
+  // rhythm/sc drive the 3D model.
+  function classifyRhythm(m, irr) {
+    const av = m.av || { nP: 0, fracCond: 0 }; const fs = m.fs; const nQ = m.nBeats; const rr = m.rr || [];
+    const spec = (m.atrial && m.atrial.spec) || [];
+    // flutter waves: the QRS-cancelled atrial signal repeats every 150-300 ms (and again at twice that lag)
+    const fl = spec.filter(s => s.acLag && s.acLag < 0.3 && Math.min(s.ac, s.ac2) >= 0.52).sort((a, b) => Math.min(b.ac, b.ac2) - Math.min(a.ac, a.ac2))[0];
+    const ppReg = av.ppCV != null && av.ppCV < 0.16;
+    const atrialRate = av.ppMed ? 60000 / av.ppMed : null;
+    const organisedP = av.fracCond >= 0.6 && (av.prSD == null || av.prSD < 60);
+    const out = { organisedP };
+    const hrTxt = m.hr > 100 ? 'tachycardia' : m.hr < 60 ? 'bradycardia' : 'rhythm';
+    // premature narrow beats (PACs): early by >18 % against the local cycle, followed by a longer pause
+    const qrsBeats = (m.beats || []).map(b => b.qrs); const qMed = qrsBeats.length ? qrsBeats.slice().sort((a, b) => a - b)[qrsBeats.length >> 1] : 100;
+    // PAC: an early narrow beat preceded by an early P wave (P-P shorter than the sinus cycle), then a longer pause
+    let pacs = 0, pvcs = 0; const B = m.beats || [];
+    const condP = B.map(b => b.p).filter(t => t != null); const ppC = []; for (let i = 1; i < condP.length; i++) ppC.push(condP[i] - condP[i - 1]);
+    const ppRef = ppC.length ? ppC.slice().sort((a, b) => a - b)[ppC.length >> 1] : null;
+    for (let k = 1; k < rr.length; k++) {
+      const loc = [rr[k - 2], rr[k + 1], rr[k + 2]].filter(v => v != null); const ref = loc.length ? loc.sort((a, b) => a - b)[loc.length >> 1] : m.rrMed;
+      if (!(rr[k - 1] < 0.82 * ref && rr[k] > rr[k - 1] * 1.12)) continue;
+      const b = B[k], a = B[k - 1]; if (!b || b.e < 0.25) continue;
+      if (b.qrs > qMed * 1.3 + 15) { pvcs++; continue; }
+      const earlyP = b.p != null && a && a.p != null && ppRef && (b.p - a.p) < 0.86 * ppRef && b.pr >= 70 && b.pr <= 320;
+      if (earlyP) pacs++;
+    }
+    // 1. atrial flutter: organised atrial activity at 215-410/min
+    const flutterByP = atrialRate && atrialRate >= 215 && atrialRate <= 420 && ppReg && av.nP >= 1.6 * nQ;
+    if (fl || (flutterByP && !organisedP)) {
+      const fRate = fl ? 60 / fl.acLag : atrialRate; const ratio = Math.max(1, Math.round(m.rrMed / (60000 / fRate)));
+      return Object.assign(out, { dx: 'afl', rhythm: 'afl', label: `Atrial flutter${irr < 0.1 ? `, ~${ratio}:1 conduction` : ' with variable conduction'}`, detail: `organised atrial waves at ~${Math.round(fRate)}/min${fl ? ` (cycle ${Math.round(fl.acLag * 1000)} ms in ${fl.lead}, repeat correlation ${fl.ac.toFixed(2)})` : ''}; macro-reentry around the tricuspid annulus in the model`, sc: { flutter: { rate: fRate, ratio: irr < 0.1 ? ratio : 0 } } });
+    }
+    // 2. AV block with more P waves than QRS complexes and a regular atrial rhythm
+    if (av.nP >= 1.25 * nQ && ppReg && atrialRate && atrialRate < 215) {
+      // AV dissociation: PR wanders, or a regular ventricular rhythm whose cycle is not a whole multiple of the P-P cycle
+      const ratioRP = m.rrMed / av.ppMed, frac = Math.abs(ratioRP - Math.round(ratioRP));
+      if (av.prSD == null || av.prSD > 50 || (m.rrCV < 0.1 && frac > 0.2 && av.prSD > 30)) {
+        return Object.assign(out, { dx: '3avb', rhythm: 'chb', label: 'Complete (third-degree) AV block', detail: `P waves at ${Math.round(atrialRate)}/min march through independently of the QRS complexes (${Math.round(m.hr)}/min); PR varies (SD ${av.prSD ? Math.round(av.prSD) : '—'} ms)`, sc: { atrialRate, escape: m.qrs >= 120 ? 'ventricular' : 'junctional' } });
+      }
+      return Object.assign(out, secondDegree(m, av, atrialRate));
+    }
+    // 3. P waves conducted to most beats
+    if (organisedP) {
+      // a blocked P wave counts only inside a pause (RR >= 1.5x the conducted cycle)
+      const pause = rr.some(v => v >= 1.5 * m.rrMed);
+      if (av.blocked >= 1 && pause && atrialRate && atrialRate < 215 && pacs === 0) return Object.assign(out, secondDegree(m, av, atrialRate));
+      if (pacs >= 1) return Object.assign(out, { dx: 'pac', rhythm: 'sinus', label: `Sinus ${hrTxt} with premature atrial complex${pacs > 1 ? 'es' : ''} (${pacs})`, detail: 'early narrow beats preceded by an atrial wave, followed by a non-compensatory pause', sc: { pacs } });
+      if (m.pr != null && m.pr > 200) return Object.assign(out, { dx: '1avb', rhythm: 'sinus', label: `Sinus ${hrTxt} with first-degree AV block`, detail: `PR ${Math.round(m.pr)} ms (> 200 ms), every P wave conducted` });
+      const sa = irr >= 0.08 && m.rrCV > 0.06;
+      return Object.assign(out, { dx: 'sinus', rhythm: 'sinus', label: sa ? 'Sinus arrhythmia' : `Sinus ${hrTxt}`, detail: 'a P wave with a constant PR interval precedes each QRS' });
+    }
+    // 4. no organised P waves
+    if (irr >= 0.1 || (fl == null && spec.some(s => s.oi < 0.3) && irr >= 0.07)) return Object.assign(out, { dx: 'af', rhythm: 'af', label: 'Atrial fibrillation', detail: 'irregularly irregular ventricular response without a consistent P wave before the QRS', extra: [] });
+    if (m.hr < 60 && m.qrs < 120) return Object.assign(out, { dx: 'junctional', rhythm: 'junctional', label: 'Slow narrow-complex rhythm without P waves', detail: 'modelled as junctional (His-bundle) escape' });
+    return Object.assign(out, { dx: 'other', rhythm: 'sinus', label: 'Supraventricular rhythm (P waves not clearly identified)', detail: 'atrial activation modelled from the sinus node; add or remove P-wave markers on the tracing to refine' });
+  }
+
+  // second-degree AV block subtype from the PR sequence around blocked P waves
+  function secondDegree(m, av, atrialRate) {
+    const per = av.perBeat || []; const prs = per.map(p => p.pr);
+    const ratio = av.nP / Math.max(1, m.nBeats);
+    let wenck = 0, fixed = 0;
+    for (let k = 1; k < per.length; k++) {
+      const a = prs[k - 1], b = prs[k]; if (a == null || b == null) continue;
+      // a beat that follows a dropped P: the PR shortens after the pause in Wenckebach, stays fixed in Mobitz II
+      const gap = (m.rr[k - 1] || 0) > 1.5 * (av.ppMed || 1e9);
+      if (gap) { if (a - b > 40) wenck++; else if (Math.abs(a - b) <= 25) fixed++; }
+    }
+    if (Math.abs(ratio - 2) < 0.25 && m.rrCV < 0.08) return { dx: '2avb', rhythm: 'avb2', label: 'Second-degree AV block, 2:1 conduction', detail: `every other P wave (atrial rate ${Math.round(atrialRate)}/min) is not conducted; Mobitz type cannot be determined from 2:1 conduction`, sc: { atrialRate, avPattern: '2:1' } };
+    if (wenck > fixed) return { dx: '2avb', rhythm: 'wenck', label: 'Second-degree AV block, Mobitz I (Wenckebach)', detail: 'PR lengthens progressively until a P wave is not conducted; the first PR after the pause is shorter', sc: { atrialRate, avPattern: 'wenck', prMin: Math.min(...prs.filter(v => v != null)), prMax: Math.max(...prs.filter(v => v != null)) } };
+    return { dx: '2avb', rhythm: 'mobitz2', label: 'Second-degree AV block, Mobitz II', detail: 'P waves are dropped without prior PR prolongation (constant PR in conducted beats)', sc: { atrialRate, avPattern: 'mobitz2', conductRatio: Math.round(ratio * 10) / 10 } };
   }
 
   function axisLabel(a) {

@@ -8,13 +8,14 @@ Hosted on Porkbun Static Hosting with GitHub Connect: every commit to `main` is 
 - `index.html` home · `sim.html` simulator · `about.html` methods, references and credits · `privacy.html` · `404.html`
 - `js/engine.js` conduction + forward-EKG model · `js/digitizer.js` EKG image reader · `js/interpret.js` rule-based interpretation · `js/sim.js` interface and 3D renderer
 - `assets/heart.bin`, `assets/heart.json` packed heart geometry and conduction system
-- `samples/` computer-generated EKGs · `img/` icons and preview images · `css/site.css`
+- `samples/` sample EKGs: PTB-XL recordings plotted with ECG-Image-Kit (CC BY 4.0; credited on `about.html`) plus one computer-generated VT · `img/` icons and preview images · `css/site.css`
 - `vendor/pdfjs/` PDF.js (Mozilla, Apache-2.0)
 
 ## Local preview
 `python3 -m http.server 8000` in this folder, then open http://localhost:8000
 
 ## Credits
+Sample EKGs: PTB-XL (Wagner et al., PhysioNet), CC BY 4.0, plotted with ECG-Image-Kit (BSD 3-Clause).
 Heart geometry: "Anatomically Correct Human Heart" by Pigcraft (Sketchfab), CC BY 4.0 — remeshed and segmented. Scientific references are listed on `about.html`.
 
 Educational use only — not a medical device.
