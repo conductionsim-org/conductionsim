@@ -532,7 +532,7 @@ function drawOverlay() {
   x.setLineDash([]);
   // cursor
   const t = S.t; const pxs = D.pxPerMm * D.speed;
-  x.strokeStyle = '#13a05a'; x.lineWidth = 2.2 * lw; x.fillStyle = 'rgba(19,160,90,.14)';
+  x.strokeStyle = '#4a4f56'; x.lineWidth = 2.2 * lw; x.fillStyle = 'rgba(74,79,86,.14)';
   for (const col of D.debug.cols) {
     const xa = col[5]; const xc = xa + t * pxs;
     if (xc >= col[0] && xc <= col[1]) { x.fillRect(xc - 6 * lw, col[2], 12 * lw, col[3] - col[2]); x.beginPath(); x.moveTo(xc, col[2]); x.lineTo(xc, col[3]); x.stroke(); }
@@ -575,11 +575,11 @@ function drawStrip() {
   S.stripY = y;
   // measured rhythm strip if present
   let meas = null; if (S.rec && S.dig && S.dig.segs.rhythm && S.dig.segs.rhythm.length) { const r = S.dig.segs.rhythm.find(s => s.name === 'II') || S.dig.segs.rhythm[0]; meas = r; }
-  x.strokeStyle = 'rgba(61,220,132,.07)'; for (let s = 0; s < dur; s += 0.2) { const px = s / dur * W; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
+  x.strokeStyle = 'rgba(255,255,255,.06)'; for (let s = 0; s < dur; s += 0.2) { const px = s / dur * W; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
   const mid = H * 0.55, sc = H * 0.28;
   if (meas) { x.strokeStyle = 'rgba(180,190,210,.55)'; x.lineWidth = 1; x.beginPath(); for (let i = 0; i < meas.sig.length; i += 2) { const px = (meas.t0 + i / meas.fs) / dur * W, py = mid - meas.sig[i] * sc; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); }
-  x.strokeStyle = '#3ddc84'; x.lineWidth = 1.4; x.beginPath(); for (let i = 0; i < n; i++) { const px = i / n * W, py = mid - y[i] * sc; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
-  x.fillStyle = '#91a097'; x.font = '11px system-ui'; x.fillText(meas ? 'II  recorded (grey) · model (green)' : 'II  model', 6, 12);
+  x.strokeStyle = '#7dff3a'; x.lineWidth = 1.4; x.beginPath(); for (let i = 0; i < n; i++) { const px = i / n * W, py = mid - y[i] * sc; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
+  x.fillStyle = '#9a9da1'; x.font = '11px system-ui'; x.fillText(meas ? 'II  recorded (grey) · model (green)' : 'II  model', 6, 12);
 }
 function drawCompare() {
   const cnv = $('#cmp'); const W = cnv.clientWidth, Hh = cnv.clientHeight; const dpr = Math.min(2, devicePixelRatio || 1);
@@ -598,10 +598,10 @@ function drawCompare() {
   const ys = ch * 0.42 / mx;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const l = order[r][c]; const ox = c * cw, oy = r * ch + ch / 2;
-    x.strokeStyle = 'rgba(61,220,132,.10)'; x.strokeRect(ox + 0.5, r * ch + 0.5, cw - 1, ch - 1);
-    x.fillStyle = '#91a097'; x.font = '11px system-ui'; x.fillText(l, ox + 5, r * ch + 13);
+    x.strokeStyle = 'rgba(255,255,255,.07)'; x.strokeRect(ox + 0.5, r * ch + 0.5, cw - 1, ch - 1);
+    x.fillStyle = '#9a9da1'; x.font = '11px system-ui'; x.fillText(l, ox + 5, r * ch + 13);
     if (m && m.med[l]) { const md = m.med[l].sig; x.strokeStyle = 'rgba(200,205,215,.65)'; x.lineWidth = 1.2; x.beginPath(); let first = true; for (let i = 0; i < md.length; i++) { const tt = (i - m.on) / m.fs * 1000 + sim.vmin; if (tt < t0 || tt > t1) continue; const px = ox + (tt - t0) / span * cw, py = oy - md[i] * ys; first ? x.moveTo(px, py) : x.lineTo(px, py); first = false; } x.stroke(); }
-    const L = sim.ecg.leads[l]; x.strokeStyle = '#3ddc84'; x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * g * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
+    const L = sim.ecg.leads[l]; x.strokeStyle = '#7dff3a'; x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * g * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
   }
   S.cmpGeom = { t0, span, cw, ch, cols, rows };
 }
@@ -610,7 +610,7 @@ function drawCursors() {
   const c1 = $('#strip-cur'), c2 = $('#cmp-cur'); const TL = S.timeline; if (!TL) return;
   for (const [cnv, f] of [[c1, (W) => [S.t / TL.dur * W]], [c2, () => { const g = S.cmpGeom; if (!g || !isFinite(S.tv)) return []; const tt = S.tv; if (tt < g.t0 || tt > g.t0 + g.span) return []; const xs = []; for (let c = 0; c < g.cols; c++) xs.push(c * g.cw + (tt - g.t0) / g.span * g.cw); return xs; }]]) {
     const W = cnv.clientWidth, H = cnv.clientHeight; if (cnv.width !== W || cnv.height !== H) { cnv.width = W; cnv.height = H; }
-    const x = cnv.getContext('2d'); x.clearRect(0, 0, W, H); x.strokeStyle = '#d5ddd8'; x.lineWidth = 1.5;
+    const x = cnv.getContext('2d'); x.clearRect(0, 0, W, H); x.strokeStyle = '#d7d9dc'; x.lineWidth = 1.5;
     for (const px of f(W)) { x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
   }
 }
