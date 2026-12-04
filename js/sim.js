@@ -1,0 +1,738 @@
+(function () {
+'use strict';
+const $ = s => document.querySelector(s);
+const HE = window.HeartEngine, DG = window.ECGDigitizer, IP = window.ECGInterpret;
+const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null, t: 0, playing: true, speed: 0.12, mode: 'wave',
+  showCS: true, showPurk: true, transp: true, labels: true, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null };
+window.__S = S;
+
+// ---------------------------------------------------------------- assets
+async function loadAssets() {
+  const [hr, br] = await Promise.all([fetch('assets/heart.json'), fetch('assets/heart.bin')]);
+  if (!hr.ok || !br.ok) throw new Error('model files could not be loaded');
+  const hdr = await hr.json();
+  const bin = new Uint8Array(await br.arrayBuffer());
+  let buf;
+  if (bin[0] === 0x1f && bin[1] === 0x8b) { const ds = new DecompressionStream('gzip'); buf = await new Response(new Blob([bin]).stream().pipeThrough(ds)).arrayBuffer(); }
+  else buf = bin.buffer; // already decompressed by the server
+  const T = { u1: Uint8Array, u2: Uint16Array, i2: Int16Array };
+  const A = Object.assign({}, hdr);
+  for (const [k, [off, t, n]] of Object.entries(hdr.fields)) A[k] = new T[t](buf, off, n);
+  return A;
+}
+
+// ---------------------------------------------------------------- math
+const M4 = {
+  persp(f, a, n, fr) { const t = 1 / Math.tan(f / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (fr + n) / (n - fr), -1, 0, 0, 2 * fr * n / (n - fr), 0]; },
+  look(e, c, u) { let z = norm(sub(e, c)), x = norm(cross(u, z)), y = cross(z, x); return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]; },
+  mul(a, b) { const o = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; },
+  inv(m) { const inv = new Array(16); const [a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13,a14,a15]=m;
+    inv[0]=a5*a10*a15-a5*a11*a14-a9*a6*a15+a9*a7*a14+a13*a6*a11-a13*a7*a10; inv[4]=-a4*a10*a15+a4*a11*a14+a8*a6*a15-a8*a7*a14-a12*a6*a11+a12*a7*a10;
+    inv[8]=a4*a9*a15-a4*a11*a13-a8*a5*a15+a8*a7*a13+a12*a5*a11-a12*a7*a9; inv[12]=-a4*a9*a14+a4*a10*a13+a8*a5*a14-a8*a6*a13-a12*a5*a10+a12*a6*a9;
+    inv[1]=-a1*a10*a15+a1*a11*a14+a9*a2*a15-a9*a3*a14-a13*a2*a11+a13*a3*a10; inv[5]=a0*a10*a15-a0*a11*a14-a8*a2*a15+a8*a3*a14+a12*a2*a11-a12*a3*a10;
+    inv[9]=-a0*a9*a15+a0*a11*a13+a8*a1*a15-a8*a3*a13-a12*a1*a11+a12*a3*a9; inv[13]=a0*a9*a14-a0*a10*a13-a8*a1*a14+a8*a2*a13+a12*a1*a10-a12*a2*a9;
+    inv[2]=a1*a6*a15-a1*a7*a14-a5*a2*a15+a5*a3*a14+a13*a2*a7-a13*a3*a6; inv[6]=-a0*a6*a15+a0*a7*a14+a4*a2*a15-a4*a3*a14-a12*a2*a7+a12*a3*a6;
+    inv[10]=a0*a5*a15-a0*a7*a13-a4*a1*a15+a4*a3*a13+a12*a1*a7-a12*a3*a5; inv[14]=-a0*a5*a14+a0*a6*a13+a4*a1*a14-a4*a2*a13-a12*a1*a6+a12*a2*a5;
+    inv[3]=-a1*a6*a11+a1*a7*a10+a5*a2*a11-a5*a3*a10-a9*a2*a7+a9*a3*a6; inv[7]=a0*a6*a11-a0*a7*a10-a4*a2*a11+a4*a3*a10+a8*a2*a7-a8*a3*a6;
+    inv[11]=-a0*a5*a11+a0*a7*a9+a4*a1*a11-a4*a3*a9-a8*a1*a7+a8*a3*a5; inv[15]=a0*a5*a10-a0*a6*a9-a4*a1*a10+a4*a2*a9+a8*a1*a6-a8*a2*a5;
+    const det=a0*inv[0]+a1*inv[4]+a2*inv[8]+a3*inv[12]; return inv.map(v=>v/det); }
+};
+function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function norm(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+
+// ---------------------------------------------------------------- WebGL
+let gl, cv3, progMesh, progPts, G = {};
+const VS_MESH = `attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 mvp;uniform mat4 mv;varying vec3 vn;varying vec3 vc;varying vec3 wp;varying vec3 vv;
+void main(){gl_Position=mvp*vec4(p,1.);vn=(mv*vec4(n,0.)).xyz;vc=c;wp=p;vv=-(mv*vec4(p,1.)).xyz;}`;
+const FS_MESH = `precision mediump float;varying vec3 vn;varying vec3 vc;varying vec3 wp;varying vec3 vv;uniform float alpha;uniform vec4 clip;uniform float useClip;
+void main(){ if(useClip>0.5 && dot(vec4(wp,1.),clip)>0.) discard; vec3 N=normalize(vn); vec3 V=normalize(vv); if(!gl_FrontFacing) N=-N;
+ float d=max(dot(N,normalize(vec3(.3,.5,1.))),0.); float r=pow(1.-max(dot(N,V),0.),2.);
+ vec3 col=vc*(.35+.75*d)+vec3(.25,.3,.4)*r*.6 + vec3(1.)*pow(max(dot(reflect(-normalize(vec3(.3,.5,1.)),N),V),0.),24.)*.18;
+ gl_FragColor=vec4(col, alpha + (1.-alpha)*r*.5);}`;
+const VS_PTS = `attribute vec3 p;attribute vec3 c;attribute float s;uniform mat4 mvp;uniform float scale;varying vec3 vc;
+void main(){gl_Position=mvp*vec4(p,1.);gl_PointSize=max(1.5,s*scale/gl_Position.w);vc=c;}`;
+const FS_PTS = `precision mediump float;varying vec3 vc;uniform float round;void main(){vec2 q=gl_PointCoord-.5; float r=dot(q,q); if(round>.5 && r>.25) discard; float sh=round>.5? (1.-r*1.6):1.; gl_FragColor=vec4(vc*sh,1.);}`;
+function mkProg(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+  gl.linkProgram(p); return p;
+}
+function buf(data, target) { const b = gl.createBuffer(); gl.bindBuffer(target || gl.ARRAY_BUFFER, b); gl.bufferData(target || gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); return b; }
+function attr(prog, name, b, size) { const l = gl.getAttribLocation(prog, name); if (l < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0); }
+
+function initGL() {
+  cv3 = $('#view');
+  gl = cv3.getContext('webgl', { antialias: true, alpha: false, premultipliedAlpha: false });
+  if (!gl) { $('#view-msg').textContent = 'WebGL is not available in this browser.'; return; }
+  gl.getExtension('OES_element_index_uint');
+  progMesh = mkProg(VS_MESH, FS_MESH); progPts = mkProg(VS_PTS, FS_PTS);
+  const A = S.H.A, K = HE.K;
+  const nv = A.sv.length / 3;
+  const P = new Float32Array(nv * 3); for (let i = 0; i < nv * 3; i++) P[i] = A.sv[i] / 20 * K;
+  const Nn = new Float32Array(nv * 3);
+  const F = A.sf;
+  for (let f = 0; f < F.length; f += 3) {
+    const a = F[f], b = F[f + 1], c = F[f + 2];
+    const e1 = [P[3*b]-P[3*a], P[3*b+1]-P[3*a+1], P[3*b+2]-P[3*a+2]], e2 = [P[3*c]-P[3*a], P[3*c+1]-P[3*a+1], P[3*c+2]-P[3*a+2]];
+    const n = cross(e1, e2); for (const v of [a, b, c]) { Nn[3*v] += n[0]; Nn[3*v+1] += n[1]; Nn[3*v+2] += n[2]; }
+  }
+  for (let i = 0; i < nv; i++) { const l = Math.hypot(Nn[3*i], Nn[3*i+1], Nn[3*i+2]) || 1; Nn[3*i] /= l; Nn[3*i+1] /= l; Nn[3*i+2] /= l; }
+  G.nv = nv; G.P = P; G.F = F;
+  G.mesh = { p: buf(P), n: buf(Nn), c: buf(new Float32Array(nv * 3)), i: buf(new Uint16Array(F), gl.ELEMENT_ARRAY_BUFFER), n_i: F.length };
+  G.colM = new Float32Array(nv * 3);
+  // centre
+  let c = [0, 0, 0]; for (let i = 0; i < nv; i++) { c[0] += P[3*i]; c[1] += P[3*i+1]; c[2] += P[3*i+2]; }
+  G.center = c.map(v => v / nv);
+  // conduction system: edges as dense point sprites (thick, round) + Purkinje dots
+  const H = S.H, cp = H.cpos, E = A.cs_e, Cc = A.cs_c;
+  const pts = [], node = [], size = [], cls = [];
+  for (let k = 0; k < E.length; k += 2) {
+    const a = E[k], b = E[k + 1], cl = Cc[k / 2];
+    const pa = [cp[3*a], cp[3*a+1], cp[3*a+2]], pb = [cp[3*b], cp[3*b+1], cp[3*b+2]];
+    const L = Math.hypot(pb[0]-pa[0], pb[1]-pa[1], pb[2]-pa[2]);
+    const step = cl >= 8 && cl !== 10 ? 0.9 : 0.55; const n = Math.max(1, Math.ceil(L / step));
+    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0]+(pb[0]-pa[0])*f, pa[1]+(pb[1]-pa[1])*f, pa[2]+(pb[2]-pa[2])*f); node.push(f < 0.5 ? a : b); size.push(cl >= 8 && cl !== 10 ? 1.1 : (cl === 1 ? 3.2 : 2.3)); cls.push(cl); }
+  }
+  // fast atrial pathways and nodes (SA)
+  for (let k = 0; k < A.fast.length; k += 3) { const a = A.fast[k], b = A.fast[k + 1]; for (let q = 0; q < 2; q++) { const i = q ? b : a; pts.push(H.pos[3*i], H.pos[3*i+1], H.pos[3*i+2]); node.push(-1 - i); size.push(1.8); cls.push(A.fast[k + 2] === 1 ? 20 : 21); } }
+  pts.push(H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]); node.push(-1 - A.sa); size.push(5.5); cls.push(22);
+  const nP = node.length, ord = [...Array(nP).keys()].sort((a, b) => ((cls[a] === 8 || cls[a] === 9) ? 1 : 0) - ((cls[b] === 8 || cls[b] === 9) ? 1 : 0));
+  const P2 = new Float32Array(nP * 3), S2 = new Float32Array(nP), N2 = [], C2 = [];
+  ord.forEach((o, k) => { P2[3*k] = pts[3*o]; P2[3*k+1] = pts[3*o+1]; P2[3*k+2] = pts[3*o+2]; S2[k] = size[o]; N2.push(node[o]); C2.push(cls[o]); });
+  G.cs = { p: buf(P2), c: buf(new Float32Array(nP * 3)), s: buf(S2), n: nP, node: N2, cls: C2 };
+  G.csMainN = C2.findIndex(c => c === 8 || c === 9); if (G.csMainN < 0) G.csMainN = nP;
+  G.csCol = new Float32Array(pts.length);
+  // myocardial voxels for cut-away section
+  G.vox = { p: buf(H.pos.slice(0, H.N * 3)), c: buf(new Float32Array(H.N * 3)), s: buf(new Float32Array(H.N).fill(A.hv * K * 1.3)), n: H.N };
+  G.voxCol = new Float32Array(H.N * 3);
+  G.mark = { p: buf(new Float32Array(30)), c: buf(new Float32Array(30)), s: buf(new Float32Array(10)), n: 0 };
+  // labels: positions for anatomy
+  const lab = {}; const add = (k, p) => { (lab[k] = lab[k] || []).push(p); };
+  for (let k = 0; k < E.length; k += 2) { const b = E[k + 1], cl = Cc[k / 2]; add(cl, [cp[3*b], cp[3*b+1], cp[3*b+2]]); }
+  const mid = arr => arr[Math.floor(arr.length * 0.5)];
+  G.labels = [['SA node', [H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]]], ['AV node', [cp[0], cp[1], cp[2]]], ['His bundle', lab[2][1] || mid(lab[2])], ['Left bundle', lab[4][lab[4].length - 1]],
+    ['Left anterior fascicle', lab[5][lab[5].length - 1]], ['Left posterior fascicle', lab[6][lab[6].length - 1]], ['Right bundle', mid(lab[3])], ['Moderator band', mid(lab[10])]];
+  const box = $('#labels'); box.innerHTML = '';
+  G.labelEls = G.labels.map(([t]) => { const d = document.createElement('div'); d.className = 'lab'; d.textContent = t; box.appendChild(d); return d; });
+  G.cam = { yaw: 0.25, pitch: 0.12, dist: 265, target: G.center.slice() };
+  bindControls();
+}
+
+const CAMS = { Anterior: [0, 0.05], LAO: [0.75, 0.1], 'Left lateral': [1.5, 0.05], RAO: [-0.6, 0.05], Posterior: [3.14, 0.05], Inferior: [0.3, -1.35], Superior: [0, 1.4] };
+
+function cameraMats() {
+  const w = cv3.clientWidth, h = cv3.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv3.width !== Math.round(w * dpr) || cv3.height !== Math.round(h * dpr)) { cv3.width = Math.round(w * dpr); cv3.height = Math.round(h * dpr); }
+  const c = G.cam, t = c.target;
+  const eye = [t[0] + c.dist * Math.sin(c.yaw) * Math.cos(c.pitch), t[1] + c.dist * Math.sin(c.pitch), t[2] + c.dist * Math.cos(c.yaw) * Math.cos(c.pitch)];
+  const V = M4.look(eye, t, [0, 1, 0]), P = M4.persp(0.62, w / h, 5, 2000);
+  return { V, P, MVP: M4.mul(P, V), eye, w, h, dpr };
+}
+
+// ---------------------------------------------------------------- colours
+function hsv(h, s, v) { const f = (n, k = (n + h * 6) % 6) => v - v * s * Math.max(Math.min(k, 4 - k, 1), 0); return [f(5), f(3), f(1)]; }
+const REST = [0.42, 0.18, 0.2], REST_A = [0.48, 0.3, 0.26];
+function stateColor(tau, at, rt, atrial, out, o) {
+  if (!isFinite(at)) { out[o] = 0.33; out[o+1] = 0.33; out[o+2] = 0.36; return; }
+  const base = atrial ? REST_A : REST;
+  if (S.mode === 'act') { // isochronal activation map
+    const span = atrial ? Math.max(1, S.sim.amax - S.sim.amin) : Math.max(1, S.sim.vmax - S.sim.vmin);
+    const t0 = atrial ? S.sim.amin : S.sim.vmin;
+    let f = (at - t0) / span; f = Math.max(0, Math.min(1, f));
+    const band = (Math.floor((at - t0) / 10) % 2) ? 0.88 : 1;
+    const c = hsv(f * 0.78, 0.85, 0.95 * band);
+    const shown = tau >= at ? 1 : 0.28;
+    out[o] = c[0] * shown + base[0] * (1 - shown); out[o+1] = c[1] * shown + base[1] * (1 - shown); out[o+2] = c[2] * shown + base[2] * (1 - shown); return;
+  }
+  if (S.mode === 'rep') {
+    const lo = S.sim.vmin + 200, hi = S.sim.rmax; let f = (rt - lo) / Math.max(1, hi - lo); f = Math.max(0, Math.min(1, f));
+    const c = hsv(0.66 - f * 0.66, 0.8, 0.95); const shown = tau >= rt ? 1 : 0.35;
+    out[o] = c[0] * shown + base[0] * (1 - shown); out[o+1] = c[1] * shown + base[1] * (1 - shown); out[o+2] = c[2] * shown + base[2] * (1 - shown); return;
+  }
+  const d = tau - at;
+  let r, g, b;
+  if (d < 0 || tau > rt + 60) { r = base[0]; g = base[1]; b = base[2]; }
+  else if (d < 12) { const f = d / 12; r = 1; g = 1 - 0.25 * f; b = 0.75 - 0.6 * f; }            // wavefront
+  else if (tau < rt - 30) { const f = Math.min(1, (d - 12) / 60); r = 1 - 0.1 * f; g = 0.72 - 0.32 * f; b = 0.15; } // plateau
+  else { const f = Math.min(1, (tau - (rt - 30)) / 90); r = 0.9 + (base[0] - 0.9) * f; g = 0.4 + (base[1] - 0.4) * f; b = 0.15 + (base[2] - 0.15) * f; } // repolarising
+  out[o] = r; out[o+1] = g; out[o+2] = b;
+}
+const CS_COL = { 1: [1, 0.55, 0.1], 2: [1, 0.85, 0.15], 3: [0.95, 0.25, 0.3], 4: [0.25, 0.55, 1], 5: [0.2, 0.85, 1], 6: [0.85, 0.35, 1], 7: [0.3, 0.95, 0.5], 8: [0.95, 0.55, 0.55], 9: [0.55, 0.75, 1], 10: [0.95, 0.25, 0.3], 20: [1, 0.9, 0.5], 21: [1, 0.8, 0.4], 22: [1, 1, 0.6] };
+
+// ---------------------------------------------------------------- time mapping
+function modelTimes(t) {
+  // t: recording time (s). Returns model ventricular tau and atrial tau (ms).
+  const TL = S.timeline; if (!TL || !S.sim) return { tv: 0, ta: 0, k: 0 };
+  const vmin = S.sim.vmin;
+  let k = -1; for (let i = 0; i < TL.onsets.length; i++) if (TL.onsets[i] - vmin / 1000 <= t) k = i;
+  let tv;
+  if (k < 0) tv = -1e4; else tv = (t - TL.onsets[k]) * 1000 + vmin;
+  let ta = tv;
+  if (S.sim.dissociated) { const rr = TL.atrialRR || 800; ta = ((t * 1000 + 10000 * rr) % rr); }
+  return { tv, ta, k };
+}
+
+function updateColors(t) {
+  const H = S.H, A = H.A, sim = S.sim; if (!sim) return;
+  const { tv, ta } = modelTimes(t);
+  const at = sim.at, rt = sim.rt, atA = sim.atAtr;
+  const tmp = [0, 0, 0];
+  const af = S.scen && S.scen.rhythm === 'af';
+  const nodeCol = (i, out, o) => {
+    const atrial = A.typ[i] >= 4;
+    if (atrial && af) { // fibrillatory: chaotic multiple wavelets
+      const ph = (t * (6.5 + 2 * Math.sin(i * 0.37)) + Math.sin(i * 12.9898) * 43758.5453 % 1 + 4) % 1;
+      const ph2 = (H.pos[3*i] * 0.05 + H.pos[3*i+1] * 0.04 + t * 7.3 + Math.sin(i) * 0.3) % 1;
+      const v = (ph < 0.18 || Math.abs(ph2 - 0.5) < 0.07) ? 1 : 0;
+      out[o] = v ? 1 : REST_A[0]; out[o+1] = v ? 0.7 : REST_A[1]; out[o+2] = v ? 0.3 : REST_A[2]; return;
+    }
+    if (atrial && atA) stateColor(ta, atA[i], atA[i] + 150, true, out, o);
+    else stateColor(atrial ? ta : tv, at[i], rt[i], atrial, out, o);
+  };
+  const sn = A.snode;
+  for (let v = 0; v < G.nv; v++) {
+    const i = sn[v];
+    if (i < 0) { G.colM[3*v] = 0.5; G.colM[3*v+1] = 0.47; G.colM[3*v+2] = 0.48; continue; }
+    nodeCol(i, G.colM, 3 * v);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.mesh.c); gl.bufferData(gl.ARRAY_BUFFER, G.colM, gl.DYNAMIC_DRAW);
+  // conduction system
+  const N = H.N;
+  for (let q = 0; q < G.cs.n; q++) {
+    const nd = G.cs.node[q], cl = G.cs.cls[q]; const base = CS_COL[cl] || [1, 1, 1];
+    let a;
+    if (nd >= 0) a = at[N + nd]; else { const i = -1 - nd; a = (atA ? atA[i] : at[i]); }
+    const tau = (nd < 0 && (S.sim.dissociated)) ? ta : (nd < 0 ? ta : tv);
+    let k = 0.28;
+    if (af && nd < 0) k = 0.28;
+    else if (isFinite(a)) { const d = tau - a; if (d >= 0 && d < 25) k = 1.6 - d / 25 * 0.6; else if (d >= 25 && d < 200) k = 0.55; }
+    if (cl === 1 && isFinite(a) && tau >= a - S.sim.avnDelay && tau < a) k = 0.9 + 0.5 * Math.sin(tau * 0.15) ** 2; // AV-nodal delay glow
+    G.csCol[3*q] = Math.min(1, base[0] * k); G.csCol[3*q+1] = Math.min(1, base[1] * k); G.csCol[3*q+2] = Math.min(1, base[2] * k);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.cs.c); gl.bufferData(gl.ARRAY_BUFFER, G.csCol, gl.DYNAMIC_DRAW);
+  if (S.clip) {
+    for (let i = 0; i < N; i++) nodeCol(i, G.voxCol, 3 * i);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.vox.c); gl.bufferData(gl.ARRAY_BUFFER, G.voxCol, gl.DYNAMIC_DRAW);
+  }
+  S.tv = tv; S.ta = ta;
+}
+
+function clipPlane() {
+  // section through the long axis, facing the viewer (four-chamber-like cut)
+  const c = cameraMats(); const v = norm(sub(c.eye, G.cam.target));
+  const d = -dot(v, G.center) - S.clipOff;
+  return [v[0], v[1], v[2], d];
+}
+
+function draw() {
+  if (!gl) return;
+  const C = cameraMats();
+  gl.viewport(0, 0, cv3.width, cv3.height);
+  gl.clearColor(0.06, 0.07, 0.09, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  const clip = clipPlane();
+  // points (conduction system, cut voxels, markers)
+  gl.useProgram(progPts);
+  gl.uniformMatrix4fv(gl.getUniformLocation(progPts, 'mvp'), false, C.MVP);
+  gl.uniform1f(gl.getUniformLocation(progPts, 'scale'), C.h * C.dpr * 0.8 / 0.62);
+  gl.uniform1f(gl.getUniformLocation(progPts, 'round'), 1);
+  if (S.showCS) { attr(progPts, 'p', G.cs.p, 3); attr(progPts, 'c', G.cs.c, 3); attr(progPts, 's', G.cs.s, 1); gl.drawArrays(gl.POINTS, 0, S.showPurk ? G.cs.n : G.csMainN || G.cs.n); }
+  if (S.clip) {
+    // render only voxels in a slab at the cut plane
+    if (!G.slabIdx || G.slabKey !== clip.join()) {
+      const P = S.H.pos, idx = []; const w = S.H.A.hv * HE.K * 1.6;
+      for (let i = 0; i < S.H.N; i++) { const s = clip[0]*P[3*i] + clip[1]*P[3*i+1] + clip[2]*P[3*i+2] + clip[3]; if (s <= 0 && s > -w) idx.push(i); }
+      G.slabIdx = new Uint16Array(idx); G.slabKey = clip.join(); G.slabBuf = buf(G.slabIdx, gl.ELEMENT_ARRAY_BUFFER);
+    }
+    attr(progPts, 'p', G.vox.p, 3); attr(progPts, 'c', G.vox.c, 3); attr(progPts, 's', G.vox.s, 1);
+    gl.uniform1f(gl.getUniformLocation(progPts, 'round'), 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.slabBuf); gl.drawElements(gl.POINTS, G.slabIdx.length, gl.UNSIGNED_SHORT, 0);
+    gl.uniform1f(gl.getUniformLocation(progPts, 'round'), 1);
+  }
+  if (G.mark.n) { attr(progPts, 'p', G.mark.p, 3); attr(progPts, 'c', G.mark.c, 3); attr(progPts, 's', G.mark.s, 1); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.POINTS, 0, G.mark.n); gl.enable(gl.DEPTH_TEST); }
+  // heart surface
+  gl.useProgram(progMesh);
+  gl.uniformMatrix4fv(gl.getUniformLocation(progMesh, 'mvp'), false, C.MVP);
+  gl.uniformMatrix4fv(gl.getUniformLocation(progMesh, 'mv'), false, C.V);
+  gl.uniform4fv(gl.getUniformLocation(progMesh, 'clip'), clip);
+  gl.uniform1f(gl.getUniformLocation(progMesh, 'useClip'), S.clip ? 1 : 0);
+  const alpha = S.transp ? 0.32 : 1;
+  gl.uniform1f(gl.getUniformLocation(progMesh, 'alpha'), alpha);
+  attr(progMesh, 'p', G.mesh.p, 3); attr(progMesh, 'n', G.mesh.n, 3); attr(progMesh, 'c', G.mesh.c, 3);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.mesh.i);
+  if (S.transp) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
+  else { gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); }
+  gl.drawElements(gl.TRIANGLES, G.mesh.n_i, gl.UNSIGNED_SHORT, 0);
+  gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+  // labels
+  const show = S.labels && S.showCS;
+  G.labels.forEach(([t, p], k) => {
+    const el = G.labelEls[k]; if (!show || !p) { el.style.display = 'none'; return; }
+    const m = C.MVP; const x = m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], y = m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], w = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
+    el.style.display = 'block'; el.style.left = ((x / w * 0.5 + 0.5) * C.w) + 'px'; el.style.top = ((-y / w * 0.5 + 0.5) * C.h) + 'px';
+  });
+}
+
+// ---------------------------------------------------------------- interaction
+function bindControls() {
+  let drag = null, moved = false;
+  cv3.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, b: e.button, sh: e.shiftKey }; moved = false; cv3.setPointerCapture(e.pointerId); });
+  cv3.addEventListener('pointermove', e => {
+    if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.b === 2 || drag.sh) { const c = G.cam, s = c.dist * 0.0016; const r = [Math.cos(c.yaw), 0, -Math.sin(c.yaw)]; c.target[0] -= r[0] * dx * s; c.target[2] -= r[2] * dx * s; c.target[1] += dy * s; }
+    else { G.cam.yaw -= dx * 0.008; G.cam.pitch = Math.max(-1.5, Math.min(1.5, G.cam.pitch + dy * 0.008)); }
+  });
+  cv3.addEventListener('pointerup', e => { if (drag && !moved && drag.b === 0) pick(e); drag = null; });
+  cv3.addEventListener('contextmenu', e => e.preventDefault());
+  cv3.addEventListener('wheel', e => { e.preventDefault(); G.cam.dist = Math.max(70, Math.min(600, G.cam.dist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+  // pinch
+  const tp = new Map(); let pd = 0;
+  cv3.addEventListener('touchstart', e => { if (e.touches.length === 2) pd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }, { passive: true });
+  cv3.addEventListener('touchmove', e => { if (e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (pd) G.cam.dist = Math.max(70, Math.min(600, G.cam.dist * pd / d)); pd = d; } }, { passive: true });
+}
+
+function pick(e) {
+  const C = cameraMats(); const r = cv3.getBoundingClientRect();
+  const nx = (e.clientX - r.left) / r.width * 2 - 1, ny = -((e.clientY - r.top) / r.height * 2 - 1);
+  const inv = M4.inv(C.MVP);
+  const un = (x, y, z) => { const v = [inv[0]*x+inv[4]*y+inv[8]*z+inv[12], inv[1]*x+inv[5]*y+inv[9]*z+inv[13], inv[2]*x+inv[6]*y+inv[10]*z+inv[14]]; const w = inv[3]*x+inv[7]*y+inv[11]*z+inv[15]; return v.map(q => q / w); };
+  const o = un(nx, ny, -1), f = un(nx, ny, 1); const d = norm(sub(f, o));
+  const P = G.P, F = G.F; let best = Infinity, hit = null;
+  const clip = clipPlane();
+  for (let k = 0; k < F.length; k += 3) {
+    const a = F[k] * 3, b = F[k+1] * 3, c = F[k+2] * 3;
+    const e1 = [P[b]-P[a], P[b+1]-P[a+1], P[b+2]-P[a+2]], e2 = [P[c]-P[a], P[c+1]-P[a+1], P[c+2]-P[a+2]];
+    const pv = cross(d, e2), det = dot(e1, pv); if (Math.abs(det) < 1e-9) continue;
+    const tv = [o[0]-P[a], o[1]-P[a+1], o[2]-P[a+2]]; const u = dot(tv, pv) / det; if (u < 0 || u > 1) continue;
+    const qv = cross(tv, e1); const v = dot(d, qv) / det; if (v < 0 || u + v > 1) continue;
+    const t = dot(e2, qv) / det; if (t > 0 && t < best) { const hp = [o[0]+d[0]*t, o[1]+d[1]*t, o[2]+d[2]*t]; if (S.clip && dot(hp, clip) + clip[3] > 0) continue; best = t; hit = hp; }
+  }
+  if (!hit) return;
+  // nearest myocardial node
+  const H = S.H, A = H.A; let bi = -1, bd = Infinity;
+  for (let i = 0; i < H.N; i++) { const dx = H.pos[3*i]-hit[0], dy = H.pos[3*i+1]-hit[1], dz = H.pos[3*i+2]-hit[2]; const q = dx*dx+dy*dy+dz*dz; if (q < bd) { bd = q; bi = i; } }
+  if (bi < 0 || bd > 64) return;
+  const atrial = A.typ[bi] >= 4;
+  const sc = Object.assign({}, S.scen, { rhythm: atrial ? 'atrial' : (S.scen.rhythm === 'vt' ? 'vt' : 'focal'), focus: [bi] });
+  if (!atrial && sc.rhythm === 'focal') sc.hr = S.scen.hr || 75;
+  setStatus(`${atrial ? 'Ectopic atrial focus' : (sc.rhythm === 'vt' ? 'VT exit site' : 'Ventricular focus (PVC-type)')} set at ${IP.SEGNAME[A.seg[bi]] || 'selected site'} — re-simulated.`);
+  runScenario(sc, { keepTimeline: true });
+  setMarkers([bi]);
+}
+
+function setMarkers(list, colors) {
+  const H = S.H; const p = [], c = [], s = [];
+  list.slice(0, 10).forEach((i, k) => { p.push(H.pos[3*i], H.pos[3*i+1], H.pos[3*i+2]); const col = (colors && colors[k]) || [0.2, 1, 0.9]; c.push(...col); s.push(k === 0 ? 9 : 6); });
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.mark.p); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p.length ? p : [0,0,0]), gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.mark.c); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c.length ? c : [0,0,0]), gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.mark.s); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(s.length ? s : [0]), gl.DYNAMIC_DRAW);
+  G.mark.n = list.length ? Math.min(10, list.length) : 0;
+}
+
+// ---------------------------------------------------------------- simulation driver
+function calibrate() {
+  const H = S.H;
+  const r0 = HE.simulate(H, { avnDelay: 0 });
+  S.prBase = r0.vmin;                 // P onset (sinus node, t=0) to QRS onset with zero nodal delay
+  S.qtBase = (r0.rmax + 25) - r0.vmin; // model QT with default APD
+  // gain: normal lead II R ≈ 1.0 mV
+  let mx = 0; const L = r0.ecg.leads.II; for (let b = Math.floor(r0.vmin); b < r0.vmax + 10; b++) mx = Math.max(mx, Math.abs(L[b]));
+  H.gain = 1.0 / (mx || 1);
+}
+
+function toEngine(sc) {
+  const e = { rhythm: sc.rhythm === 'af' || sc.rhythm === 'sinus' ? 'sinus' : sc.rhythm, blocks: sc.blocks || {}, myoCV: sc.myoCV, focus: sc.focus };
+  const pr = sc.pr || 160; e.avnDelay = Math.max(15, pr - S.prBase);
+  if (sc.rhythm === 'junctional') { e.rhythm = 'chb'; const his = S.H.N + 3; e.focus = [his]; }
+  const rr = 60000 / (sc.hr || 70);
+  const qt = sc.qt || 400 * Math.sqrt(rr / 1000);
+  e.repol = { apdV: Math.max(150, 270 + (qt - S.qtBase)) };
+  e.retro = sc.retro;
+  return e;
+}
+
+function runScenario(sc, opt) {
+  opt = opt || {};
+  S.scen = sc;
+  const e = toEngine(sc);
+  const t0 = performance.now();
+  S.sim = HE.simulate(S.H, e);
+  S.sim.avnDelay = e.avnDelay;
+  if (S.scen.rhythm === 'af') { // no organised P wave in the model ECG
+    for (const k of LEADS) { const L = S.sim.ecg.leads[k]; for (let b = 0; b < S.sim.vmin - 5; b++) L[b] = 0.03 * Math.sin(b * 0.045 + k.length) * Math.sin(b * 0.017); }
+  }
+  if (!opt.keepTimeline || !S.timeline) buildTimeline();
+  else if (!S.rec) buildTimeline();
+  S.simMs = performance.now() - t0;
+  refreshModelPanel(); drawStrip(); drawCompare(); renderFindings();
+}
+
+function buildTimeline() {
+  // recording-derived beat onsets, or synthetic beats at the scenario rate
+  const sc = S.scen, dur = S.rec ? S.rec.duration : 10;
+  let onsets = [];
+  if (S.rec && S.meas && S.meas.ok && S.meas.beatTimes.length) {
+    const off = (S.meas.pre - S.meas.on) / S.meas.fs;
+    onsets = S.meas.beatTimes.map(b => b - off);
+  } else {
+    const rr = 60 / (sc.hr || 70);
+    const vmin = S.sim ? S.sim.vmin / 1000 : 0.2;
+    if (sc.rhythm === 'af') { let t = 0.25; const rng = mulberry(7); while (t < dur) { onsets.push(t); t += rr * (0.65 + 0.7 * rng()); } }
+    else for (let t = vmin + 0.05; t < dur; t += rr) onsets.push(t);
+  }
+  S.timeline = { dur, onsets, atrialRR: 60000 / 72 };
+  renderBeatTicks();
+}
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------------------------------------------------------------- VT exit refinement (model templates vs measured QRS)
+function corr(a, b) { const n = Math.min(a.length, b.length); let ma = 0, mb = 0; for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; } ma /= n; mb /= n; let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y; } return sab / Math.sqrt(saa * sbb || 1); }
+function measuredQRS(lead, ms) { const m = S.meas.med[lead]; if (!m) return null; const fs = S.meas.fs, on = S.meas.on; const n = Math.round(ms * fs / 1000); const o = []; for (let i = 0; i < n; i += 1) o.push(m.sig[on + i] ?? 0); return resampleArr(o, ms); }
+function modelQRS(sim, lead, ms) { const L = sim.ecg.leads[lead]; const o = []; for (let i = 0; i < ms; i++) o.push(L[Math.round(sim.vmin) + i] ?? 0); return o; }
+function resampleArr(a, n) { const o = []; for (let i = 0; i < n; i++) { const x = i * (a.length - 1) / (n - 1 || 1); const k = Math.floor(x), f = x - k; o.push((a[k] ?? 0) * (1 - f) + (a[k + 1] ?? a[k] ?? 0) * f); } return o; }
+
+async function refineVT(region) {
+  const H = S.H, A = H.A;
+  const segs = new Set(region.segments);
+  let cand = [];
+  for (let i = 0; i < H.N; i++) { if (A.typ[i] > 3 || !segs.has(A.seg[i])) continue; if (region.layer === 'endo' ? A.endo[i] : A.trans[i] < 15) cand.push(i); }
+  if (!cand.length) for (let i = 0; i < H.N; i++) if (A.typ[i] <= 3 && segs.has(A.seg[i])) cand.push(i);
+  // farthest-point sampling
+  const pick = [cand[Math.floor(cand.length / 2)]]; const dmin = new Float32Array(cand.length).fill(Infinity);
+  while (pick.length < Math.min(28, cand.length)) {
+    const p = pick[pick.length - 1]; let bi = 0, bd = -1;
+    for (let k = 0; k < cand.length; k++) { const i = cand[k]; const d = (H.pos[3*i]-H.pos[3*p])**2 + (H.pos[3*i+1]-H.pos[3*p+1])**2 + (H.pos[3*i+2]-H.pos[3*p+2])**2; if (d < dmin[k]) dmin[k] = d; if (dmin[k] > bd) { bd = dmin[k]; bi = k; } }
+    pick.push(cand[bi]);
+  }
+  const win = Math.min(160, Math.max(80, (S.meas.qrs || 140)));
+  const leads = LEADS.filter(l => S.meas.med[l]);
+  const meas = Object.fromEntries(leads.map(l => [l, measuredQRS(l, win)]));
+  const res = [];
+  for (let k = 0; k < pick.length; k++) {
+    const e = toEngine(Object.assign({}, S.scen, { rhythm: 'vt', focus: [pick[k]] }));
+    const sim = HE.simulate(H, e);
+    let sc = 0; for (const l of leads) sc += corr(modelQRS(sim, l, win), meas[l]);
+    res.push({ i: pick[k], score: sc / leads.length });
+    setStatus(`Matching VT exit site: model template ${k + 1}/${pick.length} (QRS correlation, cf. Sapp 2017 templates)`);
+    if (k % 3 === 2) await new Promise(r => setTimeout(r, 0));
+  }
+  res.sort((a, b) => b.score - a.score);
+  S.vtCands = res.slice(0, 3);
+  return res;
+}
+
+// ---------------------------------------------------------------- ECG upload
+function consentOK() { try { return localStorage.getItem('conductionsim-consent') === '1'; } catch (e) { return !!S.consent; } }
+function askConsent() {
+  return new Promise(res => {
+    const d = $('#consent'); d.hidden = false; $('#consent-ok').focus();
+    const done = ok => { d.hidden = true; if (ok) { S.consent = true; try { localStorage.setItem('conductionsim-consent', '1'); } catch (e) {} } res(ok); };
+    $('#consent-ok').onclick = () => done(true); $('#consent-no').onclick = () => done(false);
+  });
+}
+async function loadSample(name, label) {
+  setStatus('Loading sample: ' + label + ' …');
+  const r = await fetch('samples/' + name + '.png'); const blob = await r.blob();
+  const bmp = await createImageBitmap(blob);
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
+  S.rowOverride = null; S.img = c; S.sampleName = label; analyseImage();
+}
+async function handleFile(file) {
+  if (!consentOK() && !(await askConsent())) { setStatus('Upload cancelled.'); return; }
+  S.sampleName = null;
+  setStatus('Reading ' + file.name + ' …');
+  let canvas;
+  try {
+    if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) canvas = await renderPdf(file);
+    else canvas = await renderImage(file);
+  } catch (err) { setStatus('Could not open the file: ' + err.message, true); return; }
+  S.img = canvas; analyseImage();
+}
+async function renderImage(file) {
+  const url = URL.createObjectURL(file); const img = new Image(); img.src = url; await img.decode();
+  const sc = Math.min(1, 2400 / img.naturalWidth); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); return c;
+}
+let pdfjs = null;
+async function renderPdf(file) {
+  const base = new URL('vendor/pdfjs/', document.baseURI).href;
+  if (!pdfjs) { pdfjs = await import(base + 'pdf.min.js'); pdfjs.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'; }
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, standardFontDataUrl: base + 'standard_fonts/', wasmUrl: base + 'wasm/' }).promise;
+  const page = await doc.getPage(1);
+  const v0 = page.getViewport({ scale: 1 }); const scale = Math.min(4, 2200 / Math.max(v0.width, v0.height) * (v0.width > v0.height ? 1 : 1.0));
+  const vp = page.getViewport({ scale });
+  const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: x, viewport: vp }).promise;
+  // landscape ECG printed on a portrait page: rotate so that time runs left->right
+  if (c.height > c.width * 1.15) { const r = document.createElement('canvas'); r.width = c.height; r.height = c.width; const rx = r.getContext('2d'); rx.translate(r.width, 0); rx.rotate(Math.PI / 2); rx.drawImage(c, 0, 0); return r; }
+  return c;
+}
+
+async function analyseImage(opts) {
+  const c = S.img; if (!c) return;
+  const ctx = c.getContext('2d'); const im = ctx.getImageData(0, 0, c.width, c.height);
+  const o = Object.assign({}, opts || {});
+  const lay = $('#sel-layout').value; if (lay !== 'auto') o.layout = lay;
+  const pm = parseFloat($('#inp-pxmm').value); if (pm > 0) o.pxPerMm = pm;
+  o.speed = parseFloat($('#sel-speed').value) || 25; o.gainMm = parseFloat($('#sel-gain').value) || undefined;
+  if (S.rowOverride) o.rows = S.rowOverride;
+  let D;
+  try { D = DG.digitize(im, o); } catch (err) { setStatus('Digitisation failed: ' + err.message, true); return; }
+  S.dig = D;
+  $('#sel-layout').dataset.auto = D.layout;
+  const m = DG.measure(D);
+  if (!m.ok) { setStatus('Could not find usable lead traces — adjust layout / rows (drag the blue row lines) and re-analyse.', true); drawOverlay(); return; }
+  S.meas = m;
+  // recording duration from the widest row
+  const rowsSec = (D.debug.totalSec || 10);
+  S.rec = { duration: Math.max(2.5, Math.min(30, rowsSec)), D };
+  const out = IP.interpret(m);
+  S.interp = out;
+  const sc = out.scenario;
+  S.vtCands = [];
+  buildTimeline.call(null);
+  if (sc.rhythm === 'vt') {
+    runScenario(Object.assign({}, sc, { rhythm: 'vt', focus: [firstInSegments(sc.vt.segments)] }), { keepTimeline: true });
+    const res = await refineVT(sc.vt);
+    const best = res[0];
+    const A = S.H.A;
+    out.findings.push({ k: 'Model exit-site match', v: `${IP.SEGNAME[A.seg[best.i]]} (r = ${best.score.toFixed(2)})`, d: 'best of ' + res.length + ' candidate exit sites inside the ECG-derived region; runners-up: ' + S.vtCands.slice(1).map(c => `${IP.SEGNAME[A.seg[c.i]]} (r = ${c.score.toFixed(2)})`).join(', '), ref: 'template matching of QRS morphology, after Sapp et al. 2017' });
+    runScenario(Object.assign({}, sc, { focus: [best.i] }), { keepTimeline: true });
+    setMarkers(S.vtCands.map(c => c.i), [[0.2, 1, 0.9], [0.9, 0.9, 0.9], [0.6, 0.6, 0.6]]);
+  } else { setMarkers([]); runScenario(sc, { keepTimeline: true }); }
+  buildTimeline(); S.t = S.timeline.onsets[0] ? Math.max(0, S.timeline.onsets[0] - 0.25) : 0;
+  if (!S.sampleName) $('#sel-demo').value = '';
+  setStatus((S.sampleName ? 'Sample ECG (' + S.sampleName + '): ' : '') + `Analysed ${D.layout} layout · ${D.pxPerMm.toFixed(2)} px/mm (${D.calNote}) · ${m.nBeats} beats. Check the overlay; drag blue row lines if a lead is mis-traced.`);
+  drawOverlay(); showTab('ecg');
+}
+function firstInSegments(segs) { const A = S.H.A; for (let i = 0; i < S.H.N; i++) if (A.typ[i] <= 3 && A.endo[i] && segs.includes(A.seg[i])) return i; return 0; }
+
+// ---------------------------------------------------------------- ECG overlay with cursor
+function drawOverlay() {
+  const cnv = $('#ecg-img'); const c = S.img; const wrap = $('#ecg-wrap');
+  if (!c) { wrap.classList.add('empty'); return; }
+  wrap.classList.remove('empty');
+  const W = wrap.clientWidth || 400; const sc = W / c.width; cnv.width = Math.round(W * 2); cnv.height = Math.round(c.height * sc * 2); cnv.style.height = (c.height * sc) + 'px';
+  const x = cnv.getContext('2d'); x.setTransform(2 * sc, 0, 0, 2 * sc, 0, 0); x.drawImage(c, 0, 0);
+  const D = S.dig; if (!D) return;
+  const lw = 1 / sc;
+  if ($('#chk-trace').checked) {
+    const cols = ['#e3342f', '#9b51e0', '#f2994a', '#2d9cdb', '#27ae60', '#eb5757'];
+    for (const t of D.debug.traces) { x.strokeStyle = cols[t.r % cols.length]; x.globalAlpha = 0.75; x.lineWidth = 1.4 * lw; x.beginPath(); t.y.forEach((y, i) => i ? x.lineTo(t.x0 + i, y) : x.moveTo(t.x0, y)); x.stroke(); }
+    x.globalAlpha = 1;
+    x.font = `${12 * lw}px system-ui`; x.fillStyle = '#0a7d3b';
+    for (const col of D.debug.cols) { x.strokeStyle = 'rgba(10,125,59,.5)'; x.lineWidth = lw; x.strokeRect(col[0], col[2], col[1] - col[0], col[3] - col[2]); x.fillText(col[4].replace('*', ' (rhythm)'), col[0] + 3 * lw, col[2] + 13 * lw); }
+  }
+  x.strokeStyle = 'rgba(40,110,255,.85)'; x.lineWidth = 1.5 * lw; x.setLineDash([6 * lw, 4 * lw]);
+  for (const y of D.rows) { x.beginPath(); x.moveTo(0, y); x.lineTo(c.width, y); x.stroke(); }
+  x.setLineDash([]);
+  // cursor
+  const t = S.t; const pxs = D.pxPerMm * D.speed;
+  x.strokeStyle = '#ff2d55'; x.lineWidth = 2.2 * lw; x.fillStyle = 'rgba(255,45,85,.12)';
+  for (const col of D.debug.cols) {
+    const xa = col[5]; const xc = xa + t * pxs;
+    if (xc >= col[0] && xc <= col[1]) { x.fillRect(xc - 6 * lw, col[2], 12 * lw, col[3] - col[2]); x.beginPath(); x.moveTo(xc, col[2]); x.lineTo(xc, col[3]); x.stroke(); }
+  }
+  S.ovScale = sc;
+}
+function overlayRowDrag() {
+  const cnv = $('#ecg-img'); let drag = -1;
+  const toImg = e => { const r = cnv.getBoundingClientRect(); return [(e.clientX - r.left) / S.ovScale, (e.clientY - r.top) / S.ovScale]; };
+  cnv.addEventListener('pointerdown', e => {
+    if (!S.dig) return; const [px, py] = toImg(e); const rows = S.dig.rows;
+    let bi = -1, bd = 12 / S.ovScale; rows.forEach((y, i) => { if (Math.abs(y - py) < bd) { bd = Math.abs(y - py); bi = i; } });
+    if (bi >= 0) { drag = bi; S.rowOverride = rows.slice(); cnv.setPointerCapture(e.pointerId); }
+    else { // click on a trace: seek to that time
+      const D = S.dig; const col = D.debug.cols.find(c => px >= c[0] && px <= c[1] && py >= c[2] && py <= c[3]);
+      if (col) { S.t = Math.max(0, (px - col[5]) / (D.pxPerMm * D.speed)); S.playing = false; syncPlay(); }
+    }
+  });
+  cnv.addEventListener('pointermove', e => { if (drag < 0) return; const [, py] = toImg(e); S.rowOverride[drag] = py; S.dig.rows[drag] = py; drawOverlay(); });
+  cnv.addEventListener('pointerup', () => { if (drag >= 0) { drag = -1; analyseImage(); } });
+}
+
+// ---------------------------------------------------------------- strip & comparison plots
+function drawStrip() {
+  const cnv = $('#strip'); const W = cnv.clientWidth, H = cnv.clientHeight; const dpr = Math.min(2, devicePixelRatio || 1);
+  cnv.width = W * dpr; cnv.height = H * dpr; const x = cnv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, W, H);
+  const TL = S.timeline; if (!TL || !S.sim) return;
+  const dur = TL.dur, L = S.sim.ecg.leads.II, vmin = S.sim.vmin;
+  // build model lead II over the recording timeline
+  // model lead II along the recording timeline, using the same beat mapping as the 3D animation
+  const n = Math.round(dur * 250), y = new Float32Array(n);
+  for (let i = 0, k = -1; i < n; i++) {
+    const t = i / 250;
+    while (k + 1 < TL.onsets.length && TL.onsets[k + 1] - vmin / 1000 <= t) k++;
+    if (k < 0) continue;
+    const tau = Math.round((t - TL.onsets[k]) * 1000 + vmin);
+    if (tau >= 0 && tau < L.length) y[i] = L[tau];
+  }
+  S.stripY = y;
+  // measured rhythm strip if present
+  let meas = null; if (S.rec && S.dig && S.dig.segs.rhythm && S.dig.segs.rhythm.length) { const r = S.dig.segs.rhythm.find(s => s.name === 'II') || S.dig.segs.rhythm[0]; meas = r; }
+  x.strokeStyle = 'rgba(255,255,255,.06)'; for (let s = 0; s < dur; s += 0.2) { const px = s / dur * W; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
+  const mid = H * 0.55, sc = H * 0.28;
+  if (meas) { x.strokeStyle = 'rgba(180,190,210,.55)'; x.lineWidth = 1; x.beginPath(); for (let i = 0; i < meas.sig.length; i += 2) { const px = (meas.t0 + i / meas.fs) / dur * W, py = mid - meas.sig[i] * sc; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); }
+  x.strokeStyle = '#7fd1ff'; x.lineWidth = 1.3; x.beginPath(); for (let i = 0; i < n; i++) { const px = i / n * W, py = mid - y[i] * sc; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
+  x.fillStyle = '#9aa4b2'; x.font = '11px system-ui'; x.fillText(meas ? 'lead II — recorded (grey) · model (blue)' : 'lead II — model', 6, 12);
+}
+function drawCompare() {
+  const cnv = $('#cmp'); const W = cnv.clientWidth, Hh = cnv.clientHeight; const dpr = Math.min(2, devicePixelRatio || 1);
+  cnv.width = W * dpr; cnv.height = Hh * dpr; const x = cnv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, W, Hh);
+  if (!S.sim) return;
+  const cols = 4, rows = 3, cw = W / cols, ch = Hh / rows;
+  const order = [['I', 'aVR', 'V1', 'V4'], ['II', 'aVL', 'V2', 'V5'], ['III', 'aVF', 'V3', 'V6']];
+  const sim = S.sim, t0 = sim.vmin - 260, t1 = sim.vmin + 520, span = t1 - t0;
+  const m = S.meas && S.meas.ok ? S.meas : null;
+  // amplitude fit of model to measured (single gain)
+  let g = 1;
+  if (m) { let num = 0, den = 0; for (const l of LEADS) { const md = m.med[l]; if (!md) continue; for (let k = 0; k < 140; k += 2) { const a = sim.ecg.leads[l][Math.round(sim.vmin) + k] || 0, b = md.sig[m.on + Math.round(k * m.fs / 1000)] || 0; num += a * b; den += a * a; } } if (den) g = Math.max(0.2, Math.min(5, Math.abs(num / den))); }
+  S.cmpGain = g;
+  let mx = 0.6; for (const l of LEADS) { const L = sim.ecg.leads[l]; for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 3) mx = Math.max(mx, Math.abs(L[b] * g)); if (m && m.med[l]) for (const v of m.med[l].sig) mx = Math.max(mx, Math.abs(v)); }
+  const ys = ch * 0.42 / mx;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const l = order[r][c]; const ox = c * cw, oy = r * ch + ch / 2;
+    x.strokeStyle = 'rgba(255,255,255,.07)'; x.strokeRect(ox + 0.5, r * ch + 0.5, cw - 1, ch - 1);
+    x.fillStyle = '#9aa4b2'; x.font = '11px system-ui'; x.fillText(l, ox + 5, r * ch + 13);
+    if (m && m.med[l]) { const md = m.med[l].sig; x.strokeStyle = 'rgba(200,205,215,.65)'; x.lineWidth = 1.2; x.beginPath(); let first = true; for (let i = 0; i < md.length; i++) { const tt = (i - m.on) / m.fs * 1000 + sim.vmin; if (tt < t0 || tt > t1) continue; const px = ox + (tt - t0) / span * cw, py = oy - md[i] * ys; first ? x.moveTo(px, py) : x.lineTo(px, py); first = false; } x.stroke(); }
+    const L = sim.ecg.leads[l]; x.strokeStyle = '#7fd1ff'; x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * g * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
+  }
+  S.cmpGeom = { t0, span, cw, ch, cols, rows };
+}
+function drawCursors() {
+  // strip cursor & compare cursor (overlay canvases)
+  const c1 = $('#strip-cur'), c2 = $('#cmp-cur'); const TL = S.timeline; if (!TL) return;
+  for (const [cnv, f] of [[c1, (W) => [S.t / TL.dur * W]], [c2, () => { const g = S.cmpGeom; if (!g || !isFinite(S.tv)) return []; const tt = S.tv; if (tt < g.t0 || tt > g.t0 + g.span) return []; const xs = []; for (let c = 0; c < g.cols; c++) xs.push(c * g.cw + (tt - g.t0) / g.span * g.cw); return xs; }]]) {
+    const W = cnv.clientWidth, H = cnv.clientHeight; if (cnv.width !== W || cnv.height !== H) { cnv.width = W; cnv.height = H; }
+    const x = cnv.getContext('2d'); x.clearRect(0, 0, W, H); x.strokeStyle = '#ff2d55'; x.lineWidth = 1.5;
+    for (const px of f(W)) { x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
+  }
+}
+function renderBeatTicks() {
+  const box = $('#ticks'); box.innerHTML = ''; const TL = S.timeline; if (!TL) return;
+  for (const o of TL.onsets) { const d = document.createElement('i'); d.style.left = (o / TL.dur * 100) + '%'; box.appendChild(d); }
+  $('#seek').max = TL.dur;
+}
+
+// ---------------------------------------------------------------- panels
+function renderFindings() {
+  const box = $('#findings'); const F = (S.interp && S.rec) ? S.interp.findings : demoFindings();
+  box.innerHTML = F.map(f => `<div class="f"><div class="fk">${esc(f.k)}</div><div class="fv">${esc(f.v)}</div>${f.d ? `<div class="fd">${esc(f.d)}</div>` : ''}${f.ref ? `<div class="fr">${esc(f.ref)}</div>` : ''}</div>`).join('');
+  const sim = S.sim; if (!sim) return;
+  const A = S.H.A; let firstSeg = null, lastSeg = null, fi = Infinity, la = -Infinity;
+  for (let i = 0; i < S.H.N; i++) if (A.typ[i] <= 3 && isFinite(sim.at[i])) { if (sim.at[i] < fi) { fi = sim.at[i]; firstSeg = A.seg[i]; } if (sim.at[i] > la) { la = sim.at[i]; lastSeg = A.seg[i]; } }
+  $('#model-sum').innerHTML = `<b>Model activation</b>: ventricles ${Math.round(sim.vmax - sim.vmin)} ms total (first: ${esc(IP.SEGNAME[firstSeg] || '')}; last: ${esc(IP.SEGNAME[lastSeg] || '')})` + (sim.amin != null ? ` · atria ${Math.round(sim.amax - sim.amin)} ms` : '') + (S.scen.rhythm !== 'vt' && S.scen.rhythm !== 'focal' ? ` · AV-nodal delay ${Math.round(sim.avnDelay)} ms` : '') + ` · solved in ${Math.round(S.simMs || 0)} ms`;
+}
+function demoFindings() { const d = DEMOS[$('#sel-demo').value]; return d ? [{ k: 'Demonstration', v: d.label, d: d.note }] : [{ k: 'Manual scenario', v: 'Parameters set in the Model tab', d: 'Upload a 12-lead ECG (PDF/JPEG/PNG) to derive the scenario automatically.' }]; }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function setStatus(t, err) { const s = $('#status'); s.textContent = t; s.classList.toggle('err', !!err); }
+function showTab(n) { document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === n)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + n)); if (n === 'ecg') { drawOverlay(); } drawCompare(); }
+
+function refreshModelPanel() {
+  const sc = S.scen;
+  $('#m-hr').value = sc.hr || 70; $('#m-hr-v').textContent = Math.round(sc.hr || 70);
+  $('#m-pr').value = sc.pr || 160; $('#m-pr-v').textContent = Math.round(sc.pr || 160);
+  for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) $('#b-' + b).checked = !!(sc.blocks && sc.blocks[b]);
+  $('#m-myo').value = sc.myoCV || 0.6; $('#m-myo-v').textContent = (sc.myoCV || 0.6).toFixed(2);
+}
+function scenarioFromPanel() {
+  const sc = Object.assign({}, S.scen);
+  sc.hr = +$('#m-hr').value; sc.pr = +$('#m-pr').value; sc.blocks = {};
+  for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) if ($('#b-' + b).checked) sc.blocks[b] = 1;
+  const my = +$('#m-myo').value; sc.myoCV = Math.abs(my - 0.6) > 0.01 ? my : undefined;
+  return sc;
+}
+
+const DEMOS = {
+  normal: { label: 'Normal sinus rhythm', sc: { rhythm: 'sinus', hr: 68, pr: 160 }, note: 'SA node → atria (Bachmann’s bundle) → AV node delay → His → bundle branches → Purkinje. Earliest LV activation mid-septum, latest posterobasal LV (Durrer; Kloosterman 2025).' },
+  avb1: { label: 'First-degree AV block', sc: { rhythm: 'sinus', hr: 64, pr: 280 }, note: 'Prolonged AV-nodal delay (PR 280 ms); ventricular sequence unchanged.' },
+  lbbb: { label: 'Left bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 } }, note: 'LV activated across the septum from the right; posterolateral wall last (Sundar et al.).' },
+  rbbb: { label: 'Right bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { RBB: 1 } }, note: 'RV free wall activated late through septal myocardium.' },
+  lafb: { label: 'Left anterior fascicular block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { LAF: 1 } }, note: 'Anterosuperior LV activated via the posterior fascicle.' },
+  af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Chaotic atrial wavelets; irregular conduction through the AV node.' },
+  vt_rvot: { label: 'Outflow-tract VT (RVOT)', sc: { rhythm: 'vt', hr: 170, vtSegs: [23] }, note: 'LBBB-like, inferior axis, late transition (Haqqani 2009).' },
+  vt_apex: { label: 'Scar VT, LV apical exit', sc: { rhythm: 'vt', hr: 160, vtSegs: [16, 17] }, note: 'RBBB-like, superior axis, QS V4–V6 (Josephson & Callans 2005).' },
+  vt_inf: { label: 'Scar VT, LV inferobasal exit', sc: { rhythm: 'vt', hr: 150, vtSegs: [4] }, note: 'Superior axis; positive precordial forces with posterobasal exit.' }
+};
+function loadDemo(k) {
+  const d = DEMOS[k]; if (!d) return;
+  S.rec = null; S.meas = null; S.interp = null; S.img = null; S.dig = null; drawOverlay();
+  const sc = JSON.parse(JSON.stringify(d.sc));
+  if (sc.vtSegs) { sc.focus = [firstInSegments(sc.vtSegs)]; setMarkers(sc.focus); } else setMarkers([]);
+  runScenario(sc); buildTimeline(); S.t = 0; setStatus(d.label + ' — drag the seek bar or press play.');
+}
+
+// ---------------------------------------------------------------- transport
+let lastT = 0;
+function syncPlay() { $('#btn-play').textContent = S.playing ? '❚❚' : '►'; $('#btn-play').setAttribute('aria-label', S.playing ? 'Pause' : 'Play'); }
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  const TL = S.timeline;
+  if (S.playing && TL) { S.t += dt * S.speed; if (S.t > TL.dur) S.t = 0; }
+  if (TL) { $('#seek').value = S.t; $('#tread').textContent = `${S.t.toFixed(3)} s` + (isFinite(S.tv) && S.tv > -1000 ? ` · beat time ${Math.round(S.tv - (S.sim ? S.sim.vmin : 0))} ms from QRS onset` : ''); }
+  if (S.sim) updateColors(S.t);
+  draw(); drawCursors();
+  if (S.img && (S.playing || S._lastOv !== S.t)) { if (now - (S._ovT || 0) > 60) { drawOverlay(); S._ovT = now; S._lastOv = S.t; } }
+  requestAnimationFrame(frame);
+}
+
+function bindUI() {
+  $('#btn-play').onclick = () => { S.playing = !S.playing; syncPlay(); };
+  const seek = $('#seek'); seek.step = 0.001;
+  seek.addEventListener('input', () => { S.t = +seek.value; S.playing = false; syncPlay(); });
+  const spd = $('#speed'); const setSp = () => { const v = Math.pow(10, +spd.value); S.speed = v; $('#speed-v').textContent = (v >= 0.1 ? v.toFixed(2) : v.toFixed(3)) + '×'; }; spd.addEventListener('input', setSp); setSp();
+  $('#btn-prev').onclick = () => stepBeat(-1); $('#btn-next').onclick = () => stepBeat(1);
+  $('#btn-back').onclick = () => { S.t = Math.max(0, S.t - 0.005); S.playing = false; syncPlay(); };
+  $('#btn-fwd').onclick = () => { S.t = Math.min(S.timeline.dur, S.t + 0.005); S.playing = false; syncPlay(); };
+  document.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Space') { e.preventDefault(); S.playing = !S.playing; syncPlay(); } if (e.code === 'ArrowRight') { S.t = Math.min(S.timeline.dur, S.t + (e.shiftKey ? 0.05 : 0.005)); S.playing = false; syncPlay(); } if (e.code === 'ArrowLeft') { S.t = Math.max(0, S.t - (e.shiftKey ? 0.05 : 0.005)); S.playing = false; syncPlay(); } });
+  // stripe click to seek
+  $('#strip-cur').addEventListener('pointerdown', e => { const r = e.target.getBoundingClientRect(); S.t = (e.clientX - r.left) / r.width * S.timeline.dur; S.playing = false; syncPlay(); });
+  $('#file').addEventListener('change', e => { const f = e.target.files[0]; if (f) { S.rowOverride = null; handleFile(f); } e.target.value = ''; });
+  const dz = $('#drop'); ['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('on'); }));
+  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === dz) dz.classList.remove('on'); }));
+  document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) { S.rowOverride = null; handleFile(f); } });
+  $('#sel-demo').onchange = e => { const v = e.target.value; if (!v) return; if (v.startsWith('sample:')) { const [, n] = v.split(':'); loadSample(n, e.target.selectedOptions[0].textContent.replace(/^Sample ECG — /, '')); } else loadDemo(v); };
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.t));
+  for (const id of ['#sel-layout', '#sel-speed', '#sel-gain']) $(id).onchange = () => { S.rowOverride = null; analyseImage(); };
+  $('#btn-reanalyse').onclick = () => { S.rowOverride = null; analyseImage(); };
+  $('#chk-trace').onchange = drawOverlay;
+  document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; });
+  $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
+  $('#t-transp').onchange = e => { S.transp = e.target.checked; }; $('#t-lab').onchange = e => { S.labels = e.target.checked; };
+  $('#t-clip').onchange = e => { S.clip = e.target.checked; $('#clip-off').disabled = !S.clip; G.slabKey = null; };
+  $('#clip-off').oninput = e => { S.clipOff = +e.target.value; G.slabKey = null; };
+  const views = $('#views'); for (const k of Object.keys(CAMS)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { G.cam.yaw = CAMS[k][0]; G.cam.pitch = CAMS[k][1]; G.slabKey = null; }; views.appendChild(b); }
+  for (const id of ['m-hr', 'm-pr', 'm-myo']) $('#' + id).oninput = e => { $('#' + id + '-v').textContent = id === 'm-myo' ? (+e.target.value).toFixed(2) : e.target.value; };
+  for (const id of ['m-hr', 'm-pr', 'm-myo']) $('#' + id).onchange = () => applyPanel();
+  for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) $('#b-' + b).onchange = () => applyPanel();
+  window.addEventListener('resize', () => { drawStrip(); drawCompare(); drawOverlay(); });
+  overlayRowDrag();
+}
+function applyPanel() { const sc = scenarioFromPanel(); const keep = !!S.rec; runScenario(sc, { keepTimeline: keep }); if (!keep) buildTimeline(); drawStrip(); }
+function stepBeat(d) { const TL = S.timeline; if (!TL) return; const v = S.sim ? S.sim.vmin / 1000 : 0; const starts = TL.onsets.map(o => o - v - 0.02); let k = starts.findIndex(s => s > S.t + 1e-3); if (d > 0) S.t = k >= 0 ? starts[k] : starts[0]; else { k = (k < 0 ? starts.length : k) - 2; S.t = Math.max(0, starts[Math.max(0, k)]); } S.playing = false; syncPlay(); }
+
+// ---------------------------------------------------------------- boot
+async function boot() {
+  try {
+    setStatus('Loading heart model…');
+    const A = await loadAssets();
+    S.H = HE.create(A);
+    calibrate();
+    initGL(); bindUI();
+    const q = new URLSearchParams(location.search).get('sample');
+    if (q && /^[a-z0-9]+$/.test(q)) { loadDemo('normal'); const o = $('#sel-demo').querySelector(`option[value="sample:${q}"]`); if (o) { $('#sel-demo').value = o.value; loadSample(q, o.textContent.replace(/^Sample ECG — /, '')); } }
+    else { $('#sel-demo').value = 'normal'; loadDemo('normal'); }
+    syncPlay();
+    $('#loading').remove();
+    requestAnimationFrame(t => { lastT = t; frame(t); });
+  } catch (err) { console.error(err); setStatus('Failed to start: ' + err.message, true); const l = $('#loading'); if (l) l.textContent = 'The simulator could not start: ' + err.message + '. It needs a browser with WebGL (current Chrome, Edge, Firefox or Safari).'; }
+}
+document.addEventListener('DOMContentLoaded', boot);
+})();

@@ -1,0 +1,327 @@
+// Cardiac conduction + forward ECG engine (lightweight, eikonal-graph model)
+// Units: real-scale mm and ms (model geometry scaled by K). Velocities in mm/ms (= m/s).
+(function (root) {
+  'use strict';
+  const K = 1.5; // model-mm -> real-mm (heart mesh is ~2/3 adult size)
+  // classes
+  const CL = { VM: 0, AM: 1, BB: 2, CT: 3, AVN: 4, HIS: 5, RBB: 6, LBB: 7, LAF: 8, LPF: 9, LSF: 10, PRV: 11, PLV: 12, MB: 13, PMJA: 14, PMJR: 15, AIN: 16 };
+  const CS2CL = { 1: CL.AVN, 2: CL.HIS, 3: CL.RBB, 4: CL.LBB, 5: CL.LAF, 6: CL.LPF, 7: CL.LSF, 8: CL.PRV, 9: CL.PLV, 10: CL.MB };
+  const NCL = 17;
+
+  function defaults() {
+    const cv = new Float32Array(NCL), dl = new Float32Array(NCL);
+    cv[CL.VM] = 0.6;   // working ventricular myocardium (Stephenson 2017 used ~0.71 m/s; effective isotropic ~0.6)
+    cv[CL.AM] = 1.15;   // atrial myocardium
+    cv[CL.BB] = 1.8;   // Bachmann's bundle
+    cv[CL.CT] = 1.4;   // crista terminalis
+    cv[CL.AVN] = 1e9; dl[CL.AVN] = 60; // AV nodal delay (set from PR)
+    cv[CL.HIS] = 1.5;
+    cv[CL.RBB] = 2.0; cv[CL.LBB] = 2.0; cv[CL.LAF] = 2.0; cv[CL.LPF] = 2.0; cv[CL.LSF] = 2.0; cv[CL.MB] = 2.0;
+    cv[CL.PRV] = 2.5; cv[CL.PLV] = 2.5; // Purkinje ~2-3 m/s (Ijiri 2008)
+    cv[CL.PMJA] = 1e9; dl[CL.PMJA] = 3;  // antegrade Purkinje-muscle junction delay
+    cv[CL.PMJR] = 1e9; dl[CL.PMJR] = 45; // limited retrograde Purkinje engagement (source-sink mismatch)  // retrograde (muscle->Purkinje)
+    cv[CL.AIN] = 1e9; dl[CL.AIN] = 0;
+    return { cv, dl };
+  }
+
+  function create(A) {
+    const N = A.typ.length, shp = A.shp, hv = A.hv * K;
+    const lo = A.lo;
+    const pos = new Float32Array(N * 3);
+    const key = new Map();
+    for (let i = 0; i < N; i++) {
+      const a = A.idx[3 * i], b = A.idx[3 * i + 1], c = A.idx[3 * i + 2];
+      pos[3 * i] = (lo[0] + (a + 0.5) * A.hv) * K; pos[3 * i + 1] = (lo[1] + (b + 0.5) * A.hv) * K; pos[3 * i + 2] = (lo[2] + (c + 0.5) * A.hv) * K;
+      key.set((a * shp[1] + b) * shp[2] + c, i);
+    }
+    const M = A.cs_pos.length / 3;
+    const cpos = new Float32Array(M * 3);
+    for (let i = 0; i < M * 3; i++) cpos[i] = A.cs_pos[i] / 10 * K;
+    const NN = N + M;
+    // ---- build edge lists
+    const E = []; // [from,to,len,cls]
+    const isV = t => t >= 1 && t <= 3;
+    const nbr = []; // voxel neighbour list for gradients
+    const fastSet = new Map();
+    for (let k = 0; k < A.fast.length; k += 3) {
+      const a = A.fast[k], b = A.fast[k + 1], c = A.fast[k + 2];
+      fastSet.set(a * 100000 + b, c); fastSet.set(b * 100000 + a, c);
+    }
+    for (let i = 0; i < N; i++) {
+      const a = A.idx[3 * i], b = A.idx[3 * i + 1], c = A.idx[3 * i + 2];
+      const ti = A.typ[i];
+      const list = [];
+      for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) for (let dc = -1; dc <= 1; dc++) {
+        if (!da && !db && !dc) continue;
+        const j = key.get(((a + da) * shp[1] + (b + db)) * shp[2] + (c + dc));
+        if (j === undefined) continue;
+        const tj = A.typ[j];
+        if (isV(ti) !== isV(tj)) continue;
+        list.push(j);
+        const len = hv * Math.sqrt(da * da + db * db + dc * dc);
+        let cls = isV(ti) ? CL.VM : CL.AM;
+        const f = fastSet.get(i * 100000 + j);
+        if (f === 1) cls = CL.BB; else if (f === 2) cls = CL.CT;
+        E.push([i, j, len, cls]);
+      }
+      nbr.push(Int32Array.from(list));
+    }
+    // fast pathway edges might connect non-adjacent? they are adjacent voxels (path in 26-neigh) - already handled
+    for (let k = 0; k < A.cs_e.length; k += 2) {
+      const a = A.cs_e[k], b = A.cs_e[k + 1], cls = CS2CL[A.cs_c[k / 2]];
+      const dx = cpos[3 * a] - cpos[3 * b], dy = cpos[3 * a + 1] - cpos[3 * b + 1], dz = cpos[3 * a + 2] - cpos[3 * b + 2];
+      const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      E.push([N + a, N + b, len, cls]);
+      if (cls !== CL.AVN) E.push([N + b, N + a, len, cls]); // His-Purkinje conducts both ways; AVN antegrade only by default
+    }
+    for (let k = 0; k < A.cs_link.length; k += 3) {
+      const c = A.cs_link[k], v = A.cs_link[k + 1], kind = A.cs_link[k + 2];
+      if (kind === 0) E.push([v, N + c, 0, CL.AIN]);
+      else { E.push([N + c, v, 0, CL.PMJA]); E.push([v, N + c, 0, CL.PMJR]); }
+    }
+    // CSR
+    const deg = new Int32Array(NN + 1);
+    for (const e of E) deg[e[0] + 1]++;
+    for (let i = 0; i < NN; i++) deg[i + 1] += deg[i];
+    const eto = new Int32Array(E.length), elen = new Float32Array(E.length), ecl = new Uint8Array(E.length);
+    const fill = deg.slice(0, NN);
+    for (const e of E) { const p = fill[e[0]]++; eto[p] = e[1]; elen[p] = e[2]; ecl[p] = e[3]; }
+    // which CS edges belong to which class for display
+    const csCls = new Uint8Array(M); // class of edge leading into node
+    for (let k = 0; k < A.cs_e.length; k += 2) csCls[A.cs_e[k + 1]] = A.cs_c[k / 2];
+    // ventricular centroid
+    let cx = 0, cy = 0, cz = 0, nv = 0;
+    for (let i = 0; i < N; i++) if (isV(A.typ[i])) { cx += pos[3 * i]; cy += pos[3 * i + 1]; cz += pos[3 * i + 2]; nv++; }
+    const Cv = [cx / nv, cy / nv, cz / nv];
+    // place the (upright, display-style) anatomical model in situ: rotate about the antero-posterior axis so the
+    // long axis points left-inferior-anterior (~45 deg in the frontal plane)
+    const rot = rotMat(A.orient || { z: 0, x: 0 });
+    const rotate = (arr, n) => { for (let i = 0; i < n; i++) { const x = arr[3 * i] - Cv[0], y = arr[3 * i + 1] - Cv[1], z = arr[3 * i + 2] - Cv[2];
+      arr[3 * i] = Cv[0] + rot[0] * x + rot[1] * y + rot[2] * z; arr[3 * i + 1] = Cv[1] + rot[3] * x + rot[4] * y + rot[5] * z; arr[3 * i + 2] = Cv[2] + rot[6] * x + rot[7] * y + rot[8] * z; } };
+    rotate(pos, N); rotate(cpos, M);
+    const H = { A, N, M, NN, pos, cpos, deg, eto, elen, ecl, nbr, Cv, csCls, isV, K, CL, rot };
+    H.electrodes = makeElectrodes(Cv);
+    precomputeLeadFields(H);
+    return H;
+  }
+
+  function rotMat(o) {
+    const a = (o.z || 0) * Math.PI / 180, b = (o.x || 0) * Math.PI / 180;
+    const Rz = [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1];
+    const Rx = [1, 0, 0, 0, Math.cos(b), -Math.sin(b), 0, Math.sin(b), Math.cos(b)];
+    const m = new Array(9).fill(0);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) m[3 * i + j] += Rx[3 * i + k] * Rz[3 * k + j];
+    return m;
+  }
+  function makeElectrodes(C) {
+    const Xm = C[0] - 35; // anatomical midline lies ~3.5 cm right of the ventricular centroid
+    const y = C[1], z = C[2];
+    const V2 = [Xm + 25, y + 30, z + 80], V4 = [Xm + 85, y - 15, z + 70];
+    return {
+      RA: [Xm - 150, y + 150, z - 20], LA: [Xm + 150, y + 150, z - 20], LL: [Xm + 20, y - 300, z - 20],
+      V1: [Xm - 25, y + 30, z + 80], V2, V3: [(V2[0] + V4[0]) / 2, (V2[1] + V4[1]) / 2, (V2[2] + V4[2]) / 2 + 3], V4,
+      V5: [Xm + 125, y - 15, z + 35], V6: [Xm + 145, y - 15, z - 10]
+    };
+  }
+  const ELEC = ['RA', 'LA', 'LL', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+  const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
+
+  function precomputeLeadFields(H) {
+    // Limb leads: Einthoven far-field (heart dipole projected on frontal lead axes).
+    // Precordial leads: near-field potential of the dipole sources in an infinite homogeneous medium.
+    const { N, pos } = H;
+    const vol = Math.pow(H.A.hv * K, 3);
+    const deff2 = 95 * 95; // effective heart-to-limb distance^2 (calibrates limb vs chest amplitude)
+    const L = new Float32Array(9 * N * 3);
+    for (let i = 0; i < N; i++) {
+      const w = (H.A.typ[i] >= 4 ? 0.6 : 1.0) * vol;
+      for (let e = 0; e < 3; e++) L[(e * N + i) * 3 + e] = w / deff2;
+    }
+    ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].forEach((nm, k) => {
+      const e = 3 + k, r = H.electrodes[nm];
+      for (let i = 0; i < N; i++) {
+        const dx = r[0] - pos[3 * i], dy = r[1] - pos[3 * i + 1], dz = r[2] - pos[3 * i + 2];
+        const d2 = dx * dx + dy * dy + dz * dz, d3 = d2 * Math.sqrt(d2);
+        const w = (H.A.typ[i] >= 4 ? 0.6 : 1.0) * vol / d3;
+        const o = (e * N + i) * 3; L[o] = dx * w; L[o + 1] = dy * w; L[o + 2] = dz * w;
+      }
+    });
+    H.LF = L;
+  }
+
+  // binary heap Dijkstra (multi-source)
+  function solve(H, params) {
+    const { NN, deg, eto, elen, ecl } = H;
+    const cv = params.cv, dl = params.dl, blocked = params.blocked || null;
+    const at = new Float32Array(NN).fill(Infinity);
+    const heapI = new Int32Array(H.eto.length + 64), heapT = new Float32Array(H.eto.length + 64);
+    let hs = 0;
+    const push = (i, t) => { let k = hs++; while (k > 0) { const p = (k - 1) >> 1; if (heapT[p] <= t) break; heapI[k] = heapI[p]; heapT[k] = heapT[p]; k = p; } heapI[k] = i; heapT[k] = t; };
+    const pop = () => { const ri = heapI[0], rt = heapT[0]; const li = heapI[--hs], lt = heapT[hs]; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= hs) break; if (c + 1 < hs && heapT[c + 1] < heapT[c]) c++; if (heapT[c] >= lt) break; heapI[k] = heapI[c]; heapT[k] = heapT[c]; k = c; } heapI[k] = li; heapT[k] = lt; return [ri, rt]; };
+    for (const [i, t] of params.sources) { if (t < at[i]) { at[i] = t; push(i, t); } }
+    const done = new Uint8Array(NN);
+    while (hs > 0) {
+      const [u, t] = pop();
+      if (done[u]) continue; done[u] = 1;
+      if (blocked && blocked[u]) continue;
+      for (let p = deg[u]; p < deg[u + 1]; p++) {
+        const c = ecl[p]; const v = cv[c]; if (v <= 0) continue;
+        const w = eto[p];
+        const nt = t + elen[p] / v + dl[c];
+        if (nt < at[w]) { at[w] = nt; push(w, nt); }
+      }
+    }
+    return at;
+  }
+
+  function gradients(H, T) {
+    // least-squares gradient of a time field over voxel neighbours; returns Float32Array N*3
+    const { N, pos, nbr } = H;
+    const g = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const ti = T[i]; if (!isFinite(ti)) continue;
+      let a11 = 0, a12 = 0, a13 = 0, a22 = 0, a23 = 0, a33 = 0, b1 = 0, b2 = 0, b3 = 0;
+      const nb = nbr[i];
+      for (let k = 0; k < nb.length; k++) {
+        const j = nb[k], tj = T[j]; if (!isFinite(tj)) continue;
+        const dx = pos[3 * j] - pos[3 * i], dy = pos[3 * j + 1] - pos[3 * i + 1], dz = pos[3 * j + 2] - pos[3 * i + 2], dt = tj - ti;
+        a11 += dx * dx; a12 += dx * dy; a13 += dx * dz; a22 += dy * dy; a23 += dy * dz; a33 += dz * dz; b1 += dx * dt; b2 += dy * dt; b3 += dz * dt;
+      }
+      a11 += 1e-3; a22 += 1e-3; a33 += 1e-3;
+      const c11 = a22 * a33 - a23 * a23, c12 = a13 * a23 - a12 * a33, c13 = a12 * a23 - a13 * a22;
+      const c22 = a11 * a33 - a13 * a13, c23 = a12 * a13 - a11 * a23, c33 = a11 * a22 - a12 * a12;
+      const det = a11 * c11 + a12 * c12 + a13 * c13;
+      if (Math.abs(det) < 1e-9) continue;
+      g[3 * i] = (c11 * b1 + c12 * b2 + c13 * b3) / det;
+      g[3 * i + 1] = (c12 * b1 + c22 * b2 + c23 * b3) / det;
+      g[3 * i + 2] = (c13 * b1 + c23 * b2 + c33 * b3) / det;
+    }
+    return g;
+  }
+
+  // Repolarisation: RT = AT + APD with apico-basal (Kloosterman 2025, Meijborg 2014), transmural (Boulakia 2009)
+  // and activation-dependent (electrotonic) heterogeneity.
+  function recovery(H, at, p) {
+    const { N, A } = H;
+    const rt = new Float32Array(N).fill(Infinity);
+    let sum = 0, n = 0;
+    for (let i = 0; i < N; i++) if (A.typ[i] <= 3 && isFinite(at[i])) { sum += at[i]; n++; }
+    const meanAT = n ? sum / n : 0;
+    for (let i = 0; i < N; i++) {
+      if (!isFinite(at[i])) continue;
+      const t = A.typ[i];
+      let apd;
+      if (t <= 3) {
+        const zn = A.zn[i] / 100, tr = A.trans[i] / 100;
+        apd = p.apdV + p.gAB * (zn - 0.5) + p.gTM * (tr - 0.5) - p.kAT * (at[i] - meanAT) + (t === 2 ? -p.dRV : 0) + (t === 3 ? p.gSep : 0);
+      } else apd = p.apdA;
+      rt[i] = at[i] + apd;
+    }
+    return rt;
+  }
+
+  function sigd(x) { const e = Math.exp(-x); return e / ((1 + e) * (1 + e)); } // derivative of logistic
+
+  function forwardECG(H, at, rt, opt) {
+    const { N, A, LF } = H;
+    const dt = opt.dt || 1, T = opt.T;
+    const nb = Math.ceil(T / dt) + 1;
+    const ga = gradients(H, at), gr = gradients(H, rt);
+    const phi = [];
+    const tauDv = 2.5, tauDa = 3.5, tauRv = opt.tauR || 28, tauRa = 30;
+    for (let e = 0; e < 9; e++) {
+      const hd = new Float64Array(nb), hr = new Float64Array(nb), hda = new Float64Array(nb), hra = new Float64Array(nb);
+      for (let i = 0; i < N; i++) {
+        if (!isFinite(at[i])) continue;
+        const o = (e * N + i) * 3;
+        const gd = LF[o] * ga[3 * i] + LF[o + 1] * ga[3 * i + 1] + LF[o + 2] * ga[3 * i + 2];
+        const gR = LF[o] * gr[3 * i] + LF[o + 1] * gr[3 * i + 1] + LF[o + 2] * gr[3 * i + 2];
+        const atr = A.typ[i] >= 4;
+        const b1 = Math.round(at[i] / dt), b2 = Math.round(rt[i] / dt);
+        if (b1 >= 0 && b1 < nb) (atr ? hda : hd)[b1] += gd;
+        if (b2 >= 0 && b2 < nb) (atr ? hra : hr)[b2] += gR;
+      }
+      const out = new Float32Array(nb);
+      const conv = (h, tau, sign, amp) => {
+        const w = Math.ceil(6 * tau / dt);
+        const ker = []; for (let k = -w; k <= w; k++) ker.push(sigd(k * dt / tau) / tau);
+        for (let b = 0; b < nb; b++) { const v = h[b]; if (!v) continue; for (let k = -w; k <= w; k++) { const q = b + k; if (q >= 0 && q < nb) out[q] += sign * amp * v * ker[k + w]; } }
+      };
+      conv(hd, tauDv, 1, 1); conv(hr, tauRv, -1, 1); conv(hda, tauDa, 1, 1); conv(hra, tauRa, -1, 0.7);
+      phi.push(out);
+    }
+    const [HX, HY, HZ, V1, V2, V3, V4, V5, V6] = phi;
+    const L = {};
+    const mk = f => { const o = new Float32Array(nb); for (let b = 0; b < nb; b++) o[b] = f(b); return o; };
+    const c60 = 0.5, s60 = Math.sqrt(3) / 2;
+    L.I = mk(b => HX[b]);
+    L.II = mk(b => c60 * HX[b] - s60 * HY[b]);
+    L.III = mk(b => -c60 * HX[b] - s60 * HY[b]);
+    L.aVR = mk(b => -(L.I[b] + L.II[b]) / 2); L.aVL = mk(b => (L.I[b] - L.III[b]) / 2); L.aVF = mk(b => (L.II[b] + L.III[b]) / 2);
+    [V1, V2, V3, V4, V5, V6].forEach((v, k) => { L['V' + (k + 1)] = v; });
+    H.lastDipole = { HX, HY, HZ };
+    const g = opt.gain || 1;
+    for (const k in L) for (let b = 0; b < nb; b++) L[k][b] *= g;
+    return { leads: L, dt, nb };
+  }
+
+  // ---------- scenario construction
+  function baseParams(H, s) {
+    const d = defaults();
+    const p = { cv: d.cv, dl: d.dl, sources: [], blocked: null };
+    const CLs = H.CL;
+    const cvScale = s.cvScale || 1;
+    for (let c = 0; c < NCL; c++) if (d.cv[c] < 1e8) p.cv[c] *= cvScale;
+    if (s.blocks) {
+      if (s.blocks.RBB) p.cv[CLs.RBB] = 0;
+      if (s.blocks.LBB) { p.cv[CLs.LBB] = 0; }
+      if (s.blocks.LAF) p.cv[CLs.LAF] = 0;
+      if (s.blocks.LPF) p.cv[CLs.LPF] = 0;
+      if (s.blocks.AVN3) p.cv[CLs.AVN] = 0;
+    }
+    if (s.myoCV) p.cv[CLs.VM] = s.myoCV;
+    if (s.retro != null) p.dl[CLs.PMJR] = s.retro;
+    p.dl[CLs.AVN] = s.avnDelay != null ? s.avnDelay : 60;
+    return p;
+  }
+
+  function simulate(H, s) {
+    const p = baseParams(H, s);
+    if (s.rhythm === 'focal' || s.rhythm === 'vt' || s.rhythm === 'chb') {
+      // ventricular focus / VT exit / escape: activation from chosen node(s); AV dissociation
+      for (const i of s.focus) p.sources.push([i, 0]);
+      p.cv[H.CL.AVN] = 0;
+      const atV = solve(H, p);
+      // independent sinus activation of the atria (dissociated)
+      const pa = baseParams(H, s); pa.cv[H.CL.AVN] = 0; pa.sources.push([H.A.sa, 0]);
+      const atA = solve(H, pa);
+      const at = new Float32Array(H.NN).fill(Infinity);
+      const atAtr = new Float32Array(H.NN).fill(Infinity);
+      for (let i = 0; i < H.NN; i++) { if (i < H.N && H.A.typ[i] >= 4) atAtr[i] = atA[i]; else at[i] = atV[i]; }
+      const r = finish(H, s, at);
+      r.atAtr = atAtr; r.dissociated = true;
+      return r;
+    }
+    p.sources.push([s.rhythm === 'atrial' && s.focus ? s.focus[0] : H.A.sa, 0]);
+    const at = solve(H, p);
+    return finish(H, s, at);
+  }
+
+  function finish(H, s, at) {
+    const N = H.N, A = H.A;
+    let vmin = Infinity, vmax = -Infinity, amin = Infinity, amax = -Infinity;
+    for (let i = 0; i < N; i++) {
+      const t = at[i]; if (!isFinite(t)) continue;
+      if (A.typ[i] <= 3) { if (t < vmin) vmin = t; if (t > vmax) vmax = t; } else { if (t < amin) amin = t; if (t > amax) amax = t; }
+    }
+    const rp = Object.assign({ apdV: 270, gAB: 18, gTM: 12, kAT: 0.6, dRV: 8, gSep: 10, apdA: 150 }, s.repol || {});
+    const rt = recovery(H, at, rp);
+    let rmax = -Infinity; for (let i = 0; i < N; i++) if (A.typ[i] <= 3 && isFinite(rt[i]) && rt[i] > rmax) rmax = rt[i];
+    const T = Math.ceil(rmax + 120);
+    const ecg = forwardECG(H, at, rt, { T, dt: 1, gain: s.gain || H.gain || 1, tauR: s.tauR });
+    return { at, rt, ecg, vmin, vmax, amin: isFinite(amin) ? amin : null, amax: isFinite(amax) ? amax : null, rmax, T };
+  }
+
+  const api = { rotMat, create, solve, simulate, forwardECG, recovery, gradients, defaults, LEADS, CL, K };
+  if (typeof module !== 'undefined') module.exports = api; else root.HeartEngine = api;
+})(this);
