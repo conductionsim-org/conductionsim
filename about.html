@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Methods · ConductionSim</title>
+<meta name="description" content="How ConductionSim reads a 12-lead EKG, identifies the conduction pattern and simulates activation on a 3D heart — methods, limitations, references and credits.">
+<link rel="canonical" href="https://conductionsim.org/about.html">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Methods · ConductionSim"><meta property="og:description" content="How ConductionSim reads a 12-lead EKG, identifies the conduction pattern and simulates activation on a 3D heart — methods, limitations, references and credits."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="img/favicon.svg" alt="" width="26" height="26">ConductionSim</a>
+  <nav><a href="sim.html">Simulator</a><a href="about.html" aria-current="page">Methods</a><a href="privacy.html">Privacy</a></nav>
+  <a class="cta" href="sim.html">Open the simulator</a>
+</div></header>
+<main class="band" style="border-top:0"><div class="wrap prose">
+<h1 style="font-size:clamp(30px,4vw,44px)">How ConductionSim works</h1>
+<p>ConductionSim couples an image digitiser, a rule-based EKG interpreter and a fast conduction model on an anatomical heart. Everything runs in the browser; no data is sent to a server.</p>
+
+<h2>1. Reading the EKG</h2>
+<p>The page (PDF or image) is separated into trace ink and grid ink. The millimetre grid is calibrated from its spacing, checked against the 10-second width of a standard printout, and calibration pulses or lead-change marks locate each row. Each lead is traced, baseline wander is removed and beats are found from QRS slope energy, in the spirit of derivative-and-threshold detectors. Median beats give the QRS onset and offset, PR interval, QT (tangent method) and frontal axis. Users can correct row placement by dragging the guides on the overlay.</p>
+
+<h2>2. Interpreting the pattern</h2>
+<ul>
+<li><b>Bundle branch block</b> — QRS width with V1, I and V6 morphology. LBBB timing (transseptal delay ~40 ms, posterolateral wall last) and strict criteria follow Sundar et al.</li>
+<li><b>Fascicular block</b> — frontal axis ≤ −45° (anterior) or ≥ +100° (posterior) without bundle branch block.</li>
+<li><b>Ventricular tachycardia</b> — wide, regular, rapid complexes without consistent P waves. The exit region is assigned from bundle branch pattern, axis, precordial concordance and transition (Josephson &amp; Callans 2005; Haqqani et al. 2009; outflow-tract algorithms), then refined by comparing the recorded QRS with model templates from candidate exit sites, after the 16-segment template approach of Sapp et al. (2017).</li>
+</ul>
+
+<h2>3. The heart and conduction model</h2>
+<p>The anatomical surface (credited below) was voxelised; ventricular walls, septum and cavities, atrial walls and the interatrial septum were derived from it. The conduction system follows standard anatomy — sinus node at the superior cavoatrial junction, Bachmann's bundle and crista terminalis, AV node at the apex of Koch's triangle, His bundle along the septal crest, left bundle with anterior, posterior and septal fascicles, right bundle with moderator band — and a Purkinje network grown over the endocardium from the fascicles (Ijiri et al. 2008; Liu &amp; Cherry 2015), sparing the basal septum, posterobasal LV and RV outflow tract. Placement draws on 3D imaging of the human conduction system (Stephenson et al. 2017; Chen et al. 2025).</p>
+<p>Activation is solved as fastest arrival over this graph: Purkinje ~2.5 m/s, bundles ~2 m/s, His 1.5 m/s, ventricular myocardium ~0.6 m/s, atrial myocardium ~1.15 m/s, with Purkinje–muscle junction delays. Normal sinus conduction gives earliest LV activation in the mid-septum and latest activation at the posterobasal LV, a QRS of about 85 ms and His-to-muscle time of about 40 ms, consistent with Durrer's measurements as used by Kloosterman et al. (2025) and with Boulakia et al. (2009).</p>
+<p>Recovery times add an action potential duration with an apex-to-base gradient (Meijborg et al. 2014; Kloosterman et al. 2025), a transmural gradient and later septal recovery. The model EKG is computed from the resulting dipole sources: limb leads as projections of the heart vector, chest leads from near-field potentials.</p>
+
+<h2>Limitations</h2>
+<ul>
+<li>One generic heart: patient anatomy, scar and chamber size are not modelled.</li>
+<li>Conduction is isotropic; fibre direction is ignored.</li>
+<li>The model EKG is approximate. Chest-lead patterns and bundle branch block morphology are realistic, but the limb-lead axis is not fitted, and fascicular blocks do not reproduce clinical axis shifts. Pattern identification therefore relies on published criteria rather than on the simulation.</li>
+<li>Digitising photos, faded prints and unusual layouts can fail; check the overlay before trusting measurements. QRS width is overestimated in fast VT, where QRS and T fuse.</li>
+<li>VT exit-site regions are teaching approximations and must never guide ablation.</li>
+</ul>
+
+<h2>References</h2>
+<ol class="refs">
+<li>Josephson ME, Callans DJ. Using the twelve-lead electrocardiogram to localize the site of origin of ventricular tachycardia. <i>Heart Rhythm</i> 2005;2:443–446.</li>
+<li>Haqqani HM, et al. Using the 12-lead ECG to localize the origin of ventricular and atrial tachycardias. <i>J Cardiovasc Electrophysiol</i> 2009.</li>
+<li>Sapp JL, et al. Real-time localization of ventricular tachycardia origin from the 12-lead electrocardiogram. <i>JACC Clin Electrophysiol</i> 2017;3:687–699.</li>
+<li>Kloosterman M, et al. Genesis of the T-wave through various modes of ventricular recovery patterns using the equivalent dipole layer model. <i>Comput Biol Med</i> 2025;189:110016.</li>
+<li>Meijborg VMF, et al. The electrocardiographic T-wave and its relation with ventricular repolarization along major anatomical axes. 2014.</li>
+<li>Boulakia M, et al. Mathematical modeling of electrocardiograms: a numerical study. <i>Ann Biomed Eng</i> 2010.</li>
+<li>Stephenson RS, et al. High resolution 3-dimensional imaging of the human cardiac conduction system from microanatomy to mathematical modeling. <i>Sci Rep</i> 2017;7:7188.</li>
+<li>Chen W, et al. High-resolution 3D visualization of human hearts with emphases on the cardiac conduction system components. <i>Front Med</i> 2025;12:1507005.</li>
+<li>Ijiri T, et al. A procedural method for modeling the Purkinje fibers of the heart. <i>J Physiol Sci</i> 2008.</li>
+<li>Liu BR, Cherry EM. Image-based structural modeling of the cardiac Purkinje network. <i>BioMed Res Int</i> 2015:621034.</li>
+<li>Sundar SS, et al. Left bundle branch block-associated cardiomyopathy: a new approach. (Review.)</li>
+<li>Helm RH, et al. Three-dimensional mapping of optimal left ventricular pacing site for cardiac resynchronization. <i>Circulation</i> 2007.</li>
+<li>Butter C, Georgi C, Stockburger M. Optimal CRT implantation — where and how to place the left-ventricular lead? <i>Curr Heart Fail Rep</i> 2021;18:329–344.</li>
+<li>Ukwatta E, et al. Image-based reconstruction of three-dimensional myocardial infarct geometry for patient-specific modeling of cardiac electrophysiology.</li>
+<li>Madona P, et al. PQRST wave detection on ECG signals. <i>Gac Sanit</i> 2021;35(S2):S364–S369.</li>
+<li>Bermejo Valdés AJ. Unmasking the J-wave: 3D ECG shows terminal depolarization mimicking early repolarization. <i>J Electrocardiol</i> 2026;95:154191.</li>
+</ol>
+
+<h2 id="credits">Credits &amp; licences</h2>
+<ul>
+<li>Heart geometry: “<a href="https://sketchfab.com/3d-models/anatomically-correct-human-heart-54fa880728d14c11afff78be8721620a">Anatomically Correct Human Heart</a>” by <a href="https://sketchfab.com/s8819296">Pigcraft</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Changes: remeshed, simplified, segmented into chambers and voxelised for simulation.</li>
+<li>PDF reading: <a href="https://mozilla.github.io/pdf.js/">PDF.js</a> by Mozilla, Apache License 2.0 (<a href="vendor/pdfjs/LICENSE">licence text</a>).</li>
+<li>Sample EKGs are computer-generated by the ConductionSim model; they are not patient recordings.</li>
+</ul>
+</div></main>
+<footer class="site"><div class="wrap">
+  <span>ConductionSim — an educational cardiac conduction simulator. Not a medical device.</span>
+  <span><a href="about.html#credits">Credits &amp; licences</a> · <a href="privacy.html">Privacy</a></span>
+</div></footer>
+</body>
+</html>

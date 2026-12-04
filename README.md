@@ -1,0 +1,20 @@
+# ConductionSim.org
+
+Educational web app: upload a 12-lead EKG (PDF/JPEG/PNG) and watch the matching cardiac conduction sequence on an interactive 3D heart. Everything runs in the visitor's browser — there is no server code, database or build step.
+
+Hosted on Porkbun Static Hosting with GitHub Connect: every commit to `main` is published to https://conductionsim.org automatically. The files must stay at the repository root.
+
+## Files
+- `index.html` home · `sim.html` simulator · `about.html` methods, references and credits · `privacy.html` · `404.html`
+- `js/engine.js` conduction + forward-EKG model · `js/digitizer.js` EKG image reader · `js/interpret.js` rule-based interpretation · `js/sim.js` interface and 3D renderer
+- `assets/heart.bin`, `assets/heart.json` packed heart geometry and conduction system
+- `samples/` computer-generated EKGs · `img/` icons and preview images · `css/site.css`
+- `vendor/pdfjs/` PDF.js (Mozilla, Apache-2.0)
+
+## Local preview
+`python3 -m http.server 8000` in this folder, then open http://localhost:8000
+
+## Credits
+Heart geometry: "Anatomically Correct Human Heart" by Pigcraft (Sketchfab), CC BY 4.0 — remeshed and segmented. Scientific references are listed on `about.html`.
+
+Educational use only — not a medical device.
