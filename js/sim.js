@@ -121,7 +121,6 @@ function initGL() {
   bindControls();
 }
 
-const CAMS = { Anterior: [0, 0.05], LAO: [0.75, 0.1], 'Left lateral': [1.5, 0.05], RAO: [-0.6, 0.05], Posterior: [3.14, 0.05], Inferior: [0.3, -1.35], Superior: [0, 1.4] };
 
 function cameraMats() {
   const w = cv3.clientWidth, h = cv3.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -706,7 +705,6 @@ function bindUI() {
   document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; });
   $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
   $('#t-transp').onchange = e => { S.transp = e.target.checked; }; $('#t-lab').onchange = e => { S.labels = e.target.checked; };
-  const views = $('#views'); for (const k of Object.keys(CAMS)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { G.cam.yaw = CAMS[k][0]; G.cam.pitch = CAMS[k][1]; G.slabKey = null; }; views.appendChild(b); }
   for (const id of ['m-hr', 'm-pr', 'm-myo']) $('#' + id).oninput = e => { $('#' + id + '-v').textContent = id === 'm-myo' ? (+e.target.value).toFixed(2) : e.target.value; };
   for (const id of ['m-hr', 'm-pr', 'm-myo']) $('#' + id).onchange = () => applyPanel();
   for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) $('#b-' + b).onchange = () => applyPanel();
