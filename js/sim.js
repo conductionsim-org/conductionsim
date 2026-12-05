@@ -321,15 +321,28 @@ function pick(e) {
   for (let i = 0; i < H.N; i++) { const dx = H.pos[3*i]-hit[0], dy = H.pos[3*i+1]-hit[1], dz = H.pos[3*i+2]-hit[2]; const q = dx*dx+dy*dy+dz*dz; if (q < bd) { bd = q; bi = i; } }
   if (bi < 0 || bd > 64) return;
   const atrial = A.typ[bi] >= 4;
+  // clicking the placed ectopic site again removes it and restores the previous scenario
+  if (S.ectopic) {
+    const q = S.ectopic.node; const dd = Math.hypot(H.pos[3*bi]-H.pos[3*q], H.pos[3*bi+1]-H.pos[3*q+1], H.pos[3*bi+2]-H.pos[3*q+2]);
+    if (dd < 10) {
+      const prev = S.ectopic.prev, marks = S.ectopic.marks; S.ectopic = null;
+      runScenario(prev, { keepTimeline: true, fromPick: true });
+      setMarkers(marks || []);
+      setStatus('Ectopic site removed.');
+      return;
+    }
+  }
+  const base = S.ectopic ? S.ectopic.prev : S.scen, baseMarks = S.ectopic ? S.ectopic.marks : (G.markList || []);
   const sc = Object.assign({}, S.scen, { rhythm: atrial ? 'atrial' : (S.scen.rhythm === 'vt' ? 'vt' : 'focal'), focus: [bi] });
   if (!atrial && sc.rhythm === 'focal') sc.hr = S.scen.hr || 75;
   setStatus(`${atrial ? 'Ectopic atrial focus' : (sc.rhythm === 'vt' ? 'VT exit site' : 'Ventricular focus (PVC-type)')} set at ${IP.SEGNAME[A.seg[bi]] || 'selected site'} — re-simulated.`);
-  runScenario(sc, { keepTimeline: true });
+  runScenario(sc, { keepTimeline: true, fromPick: true });
+  S.ectopic = { node: bi, prev: base, marks: baseMarks };
   setMarkers([bi]);
 }
 
 function setMarkers(list, colors) {
-  const H = S.H; const p = [], c = [], s = [];
+  G.markList = list.slice(); const H = S.H; const p = [], c = [], s = [];
   list.slice(0, 10).forEach((i, k) => { p.push(H.pos[3*i], H.pos[3*i+1], H.pos[3*i+2]); const col = (colors && colors[k]) || [0.2, 1, 0.9]; c.push(...col); s.push(k === 0 ? 9 : 6); });
   gl.bindBuffer(gl.ARRAY_BUFFER, G.mark.p); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(p.length ? p : [0,0,0]), gl.DYNAMIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER, G.mark.c); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c.length ? c : [0,0,0]), gl.DYNAMIC_DRAW);
@@ -363,6 +376,7 @@ function toEngine(sc) {
 
 function runScenario(sc, opt) {
   opt = opt || {};
+  if (!opt.fromPick) S.ectopic = null;
   S.scen = sc;
   const e = toEngine(sc);
   const t0 = performance.now();
@@ -718,7 +732,7 @@ function renderBeatTicks() {
 
 // ---------------------------------------------------------------- panels
 function renderFindings() {
-  const box = $('#findings'); const F = (S.interp && S.rec) ? S.interp.findings : demoFindings();
+  const box = $('#findings'); if (!box) return; const F = (S.interp && S.rec) ? S.interp.findings : demoFindings();
   box.innerHTML = F.map(f => `<div class="f"><div class="fk">${esc(f.k)}</div><div class="fv">${esc(f.v)}</div>${f.d ? `<div class="fd">${esc(f.d)}</div>` : ''}${f.ref ? `<div class="fr">${esc(f.ref)}</div>` : ''}</div>`).join('');
   const sim = S.sim; if (!sim) return;
   const A = S.H.A; let firstSeg = null, lastSeg = null, fi = Infinity, la = -Infinity;
@@ -814,7 +828,7 @@ function bindUI() {
   window.addEventListener('resize', () => { drawStrip(); drawCompare(); drawOverlay(); });
   overlayRowDrag();
 }
-function applyPanel() { const sc = scenarioFromPanel(); const keep = !!S.rec; runScenario(sc, { keepTimeline: keep }); if (!keep) buildTimeline(); drawStrip(); }
+function applyPanel() { const sc = scenarioFromPanel(); const keep = !!S.rec; runScenario(sc, { keepTimeline: keep, fromPick: !!S.ectopic }); if (!keep) buildTimeline(); drawStrip(); }
 function stepBeat(d) { const TL = S.timeline; if (!TL) return; const v = S.sim ? S.sim.vmin / 1000 : 0; const starts = TL.onsets.map(o => o - v - 0.02); let k = starts.findIndex(s => s > S.t + 1e-3); if (d > 0) S.t = k >= 0 ? starts[k] : starts[0]; else { k = (k < 0 ? starts.length : k) - 2; S.t = Math.max(0, starts[Math.max(0, k)]); } S.playing = false; syncPlay(); }
 
 // ---------------------------------------------------------------- boot
