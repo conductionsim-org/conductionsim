@@ -114,10 +114,10 @@ a{color:#d0d3d6}
       <label><input id="t-transp" type="checkbox" checked> See-through wall</label>
       <label><input id="t-lab" type="checkbox"> Labels</label>
     </div>
-    <div id="legend"><span class="sw" style="background:#fff2a0"></span>wavefront<span class="sw" style="background:#e5662a"></span>depolarised<span class="sw" style="background:#6b2e33"></span>resting · click the heart to set an ectopic / VT exit site</div>
+    <div id="legend"><span class="sw" style="background:#fff2a0"></span>wavefront<span class="sw" style="background:#e5662a"></span>depolarised<span class="sw" style="background:#6b2e33"></span>resting · click the heart to set an ectopic / VT exit site · click it again to remove</div>
   </section>
   <aside>
-    <div class="tabs"><button class="tab on" data-t="ecg">ECG</button><button class="tab" data-t="find">Findings</button><button class="tab" data-t="model">Model</button></div>
+    <div class="tabs"><button class="tab on" data-t="ecg">ECG</button><button class="tab" data-t="model">Variables</button></div>
     <div class="pane on" id="pane-ecg">
       <div class="row">
         <label>Layout <select id="sel-layout"><option value="auto">auto</option><option>3x4</option><option>3x4+1</option><option>3x4+2</option><option>3x4+3</option><option>6x2</option><option>12x1</option></select></label>
@@ -135,10 +135,6 @@ a{color:#d0d3d6}
       <h3>Median beat vs model (QRS-aligned)</h3>
       <div class="cmpw"><canvas id="cmp"></canvas><canvas id="cmp-cur"></canvas></div>
       <div class="hint">Grey: recorded median beat. Green: model-predicted ECG (dipole forward model, single amplitude fit).</div>
-    </div>
-    <div class="pane" id="pane-find">
-      <div id="findings"></div>
-      <div id="model-sum"></div>
       <div class="credit">Heart geometry: “Anatomically Correct Human Heart” by Pigcraft (Sketchfab), CC BY 4.0, remeshed and segmented for simulation. <a href="about.html#credits">Full credits</a></div>
       <div class="note">Educational use only: one generic heart, automated reading, not for diagnosis or procedures. <a href="about.html">Limitations and references</a></div>
     </div>
@@ -148,7 +144,7 @@ a{color:#d0d3d6}
       <div class="sl"><span>Myocardial CV (m/s)</span><input id="m-myo" type="range" min="0.25" max="0.9" step="0.01" value="0.6"><span id="m-myo-v">0.60</span></div>
       <h3>Conduction block</h3>
       <div class="chk"><label><input id="b-RBB" type="checkbox"> Right bundle</label><label><input id="b-LBB" type="checkbox"> Left bundle</label><label><input id="b-LAF" type="checkbox"> Left anterior fascicle</label><label><input id="b-LPF" type="checkbox"> Left posterior fascicle</label></div>
-      <div class="note">Click anywhere on the ventricles to place a ventricular focus / VT exit site, or on the atria for an ectopic atrial focus. Choose a demo scenario to reset.</div>
+      <div class="note">Click anywhere on the ventricles to place a ventricular focus / VT exit site, or on the atria for an ectopic atrial focus. Click the same spot again to remove it.</div>
     </div>
   </aside>
 </main>
