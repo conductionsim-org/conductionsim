@@ -27,6 +27,7 @@ main{display:grid;grid-template-columns:1fr 460px;height:calc(100% - 49px - 132p
 .lab{position:absolute;transform:translate(8px,-50%);font-size:11px;color:#e0e2e4;background:rgba(10,12,16,.62);padding:1px 6px;border-radius:4px;white-space:nowrap;border-left:2px solid #8a8e93}
 #disp{position:absolute;left:10px;bottom:10px;background:rgba(20,21,23,.85);border:1px solid var(--ln);border-radius:9px;padding:8px 10px;display:grid;grid-template-columns:auto auto;gap:3px 14px;font-size:12px}
 #disp label{display:flex;gap:6px;align-items:center;white-space:nowrap}
+#disp .disp-grip{grid-column:1/-1;cursor:grab;color:var(--mu);font-size:11px;user-select:none;-webkit-user-select:none;touch-action:none;margin:-2px 0 2px;letter-spacing:.02em}#disp .disp-grip:active{cursor:grabbing}
 #disp .disp-hint{grid-column:1/-1;color:var(--mu);font-size:11.5px;border-top:1px solid var(--ln);padding-top:5px;margin-top:2px}
 #view-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mu);pointer-events:none}
 aside{border-left:1px solid var(--ln);background:var(--pn);display:flex;flex-direction:column;min-height:0}
@@ -78,7 +79,7 @@ a{color:#d0d3d6}
 #consent .act{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 .btn:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #c9ccd0;outline-offset:2px}
 .credit{font-size:11px;color:#83878c;margin-top:10px}
-@media (max-width:900px){header{flex-wrap:wrap}#status{flex-basis:100%;order:9}.nav{margin-left:auto}#disp{position:static;margin:8px;grid-template-columns:1fr 1fr}#vp{height:auto}#view{height:56vh}main{height:auto;grid-template-rows:auto auto}.tr{flex-wrap:wrap}.seekw{flex-basis:100%;order:-1}#speed{width:100px}footer{grid-template-rows:56px auto}}
+@media (max-width:900px){header{flex-wrap:wrap}#status{flex-basis:100%;order:9}.nav{margin-left:auto}#disp .disp-grip{display:none}#disp{position:static;margin:8px;grid-template-columns:1fr 1fr}#vp{height:auto}#view{height:56vh}main{height:auto;grid-template-rows:auto auto}.tr{flex-wrap:wrap}.seekw{flex-basis:100%;order:-1}#speed{width:100px}footer{grid-template-rows:56px auto}}
 @media (max-width:900px){footer{position:sticky;bottom:0;z-index:6;box-shadow:0 -8px 24px rgba(0,0,0,.5)}footer{grid-template-rows:44px auto}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 #sel-demo{max-width:100%;min-width:0}
@@ -107,6 +108,7 @@ a{color:#d0d3d6}
   <section id="vp">
     <canvas id="view"></canvas><div id="labels"></div><div id="view-msg"></div>
     <div id="disp">
+      <div class="disp-grip" title="Drag to move" aria-hidden="true">⠿ View options</div>
       <label><input type="radio" name="mode" value="wave" checked> Propagating wave</label>
       <label><input id="t-cs" type="checkbox" checked> Conduction system</label>
       <label><input type="radio" name="mode" value="act"> Activation isochrones</label>
@@ -114,7 +116,7 @@ a{color:#d0d3d6}
       <label><input type="radio" name="mode" value="rep"> Recovery map</label>
       <label><input id="t-transp" type="checkbox" checked> Transparent walls</label>
       <label><input id="t-lab" type="checkbox"> Labels</label>
-      <div class="disp-hint">Click to set ectopic focus</div>
+      <div class="disp-hint">Click to set ectopic focus · Click again to remove</div>
     </div>
   </section>
   <aside>

@@ -711,7 +711,7 @@ function drawCompare() {
     x.strokeStyle = 'rgba(255,255,255,.07)'; x.strokeRect(ox + 0.5, r * ch + 0.5, cw - 1, ch - 1);
     x.fillStyle = '#9a9da1'; x.font = '11px system-ui'; x.fillText(l, ox + 5, r * ch + 13);
     if (m && m.med[l]) { const md = m.med[l].sig; x.strokeStyle = 'rgba(200,205,215,.65)'; x.lineWidth = 1.2; x.beginPath(); let first = true; for (let i = 0; i < md.length; i++) { const tt = (i - m.on) / m.fs * 1000 + sim.vmin; if (tt < t0 || tt > t1) continue; const px = ox + (tt - t0) / span * cw, py = oy - md[i] * ys; first ? x.moveTo(px, py) : x.lineTo(px, py); first = false; } x.stroke(); }
-    const L = sim.ecg.leads[l]; x.strokeStyle = '#7dff3a'; x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * g * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
+    const L = sim.ecg.leads[l]; x.strokeStyle = '#3d4145'; x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * g * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
   }
   S.cmpGeom = { t0, span, cw, ch, cols, rows, ys, g, order };
   S.ph = null; // geometry changed: restart the phosphor trail
@@ -865,6 +865,24 @@ function bindUI() {
   for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) $('#b-' + b).onchange = () => applyPanel();
   window.addEventListener('resize', () => { drawStrip(); drawCompare(); drawOverlay(); });
   overlayRowDrag();
+  makeDispDraggable();
+}
+// the view-options panel can be dragged anywhere inside the 3D view (desktop layout); position is remembered
+function makeDispDraggable() {
+  const dp = $('#disp'), grip = dp && dp.querySelector('.disp-grip'), vp = $('#vp'); if (!grip) return;
+  const floating = () => getComputedStyle(dp).position === 'absolute';
+  const place = (l, t) => {
+    const vr = vp.getBoundingClientRect();
+    l = Math.max(0, Math.min(vr.width - dp.offsetWidth, l)); t = Math.max(0, Math.min(vr.height - dp.offsetHeight, t));
+    dp.style.left = l + 'px'; dp.style.top = t + 'px'; dp.style.bottom = 'auto';
+  };
+  try { const p = JSON.parse(localStorage.getItem('conductionsim-disp') || 'null'); if (p && floating()) place(p.l, p.t); } catch (e) {}
+  let d = null;
+  grip.addEventListener('pointerdown', e => { if (!floating()) return; const r = dp.getBoundingClientRect(); d = { dx: e.clientX - r.left, dy: e.clientY - r.top }; grip.setPointerCapture(e.pointerId); e.preventDefault(); });
+  grip.addEventListener('pointermove', e => { if (!d) return; const vr = vp.getBoundingClientRect(); place(e.clientX - vr.left - d.dx, e.clientY - vr.top - d.dy); });
+  const end = () => { if (!d) return; d = null; try { localStorage.setItem('conductionsim-disp', JSON.stringify({ l: parseFloat(dp.style.left), t: parseFloat(dp.style.top) })); } catch (e) {} };
+  grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+  window.addEventListener('resize', () => { if (floating() && dp.style.top) place(parseFloat(dp.style.left), parseFloat(dp.style.top)); });
 }
 function applyPanel() { const sc = scenarioFromPanel(); const keep = !!S.rec; runScenario(sc, { keepTimeline: keep, fromPick: !!S.ectopic }); if (!keep) buildTimeline(); drawStrip(); }
 function stepBeat(d) { const TL = S.timeline; if (!TL) return; const v = S.sim ? S.sim.vmin / 1000 : 0; const starts = TL.onsets.map(o => o - v - 0.02); let k = starts.findIndex(s => s > S.t + 1e-3); if (d > 0) S.t = k >= 0 ? starts[k] : starts[0]; else { k = (k < 0 ? starts.length : k) - 2; S.t = Math.max(0, starts[Math.max(0, k)]); } S.playing = false; syncPlay(); }
