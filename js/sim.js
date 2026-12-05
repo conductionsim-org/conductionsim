@@ -746,16 +746,15 @@ function showTab(n) { document.querySelectorAll('.tab').forEach(b => b.classList
 
 function refreshModelPanel() {
   const sc = S.scen;
-  $('#m-hr').value = sc.hr || 70; $('#m-hr-v').textContent = Math.round(sc.hr || 70);
-  $('#m-pr').value = sc.pr || 160; $('#m-pr-v').textContent = Math.round(sc.pr || 160);
+  $('#m-hr').value = Math.round(sc.hr || 70);
+  $('#m-pr').value = Math.round(sc.pr || 160);
   for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) $('#b-' + b).checked = !!(sc.blocks && sc.blocks[b]);
-  $('#m-myo').value = sc.myoCV || 0.6; $('#m-myo-v').textContent = (sc.myoCV || 0.6).toFixed(2);
 }
 function scenarioFromPanel() {
   const sc = Object.assign({}, S.scen);
-  sc.hr = +$('#m-hr').value; sc.pr = +$('#m-pr').value; sc.blocks = {};
+  const clampIn = (id, lo, hi, d) => { let v = Math.round(+$(id).value); if (!isFinite(v) || !v) v = d; v = Math.max(lo, Math.min(hi, v)); $(id).value = v; return v; };
+  sc.hr = clampIn('#m-hr', 30, 250, 70); sc.pr = clampIn('#m-pr', 80, 500, 160); sc.blocks = {};
   for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) if ($('#b-' + b).checked) sc.blocks[b] = 1;
-  const my = +$('#m-myo').value; sc.myoCV = Math.abs(my - 0.6) > 0.01 ? my : undefined;
   return sc;
 }
 
@@ -802,7 +801,7 @@ function bindUI() {
   const seek = $('#seek'); seek.step = 0.001;
   seek.addEventListener('input', () => { S.t = +seek.value; S.playing = false; syncPlay(); });
   const spd = $('#speed'); const setSp = () => { const v = Math.pow(10, +spd.value); S.speed = v; $('#speed-v').textContent = (v >= 0.1 ? v.toFixed(2) : v.toFixed(3)) + '×'; }; spd.addEventListener('input', setSp); setSp();
-  $('#btn-prev').onclick = () => stepBeat(-1); $('#btn-next').onclick = () => stepBeat(1);
+  
   $('#btn-back').onclick = () => { S.t = Math.max(0, S.t - 0.005); S.playing = false; syncPlay(); };
   $('#btn-fwd').onclick = () => { S.t = Math.min(S.timeline.dur, S.t + 0.005); S.playing = false; syncPlay(); };
   document.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Space') { e.preventDefault(); S.playing = !S.playing; syncPlay(); } if (e.code === 'ArrowRight') { S.t = Math.min(S.timeline.dur, S.t + (e.shiftKey ? 0.05 : 0.005)); S.playing = false; syncPlay(); } if (e.code === 'ArrowLeft') { S.t = Math.max(0, S.t - (e.shiftKey ? 0.05 : 0.005)); S.playing = false; syncPlay(); } });
@@ -822,8 +821,7 @@ function bindUI() {
   document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; });
   $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
   $('#t-transp').onchange = e => { S.transp = e.target.checked; }; $('#t-lab').onchange = e => { S.labels = e.target.checked; };
-  for (const id of ['m-hr', 'm-pr', 'm-myo']) $('#' + id).oninput = e => { $('#' + id + '-v').textContent = id === 'm-myo' ? (+e.target.value).toFixed(2) : e.target.value; };
-  for (const id of ['m-hr', 'm-pr', 'm-myo']) $('#' + id).onchange = () => applyPanel();
+  for (const id of ['m-hr', 'm-pr']) { $('#' + id).onchange = () => applyPanel(); $('#' + id).onkeydown = e => { if (e.key === 'Enter') e.target.blur(); }; }
   for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) $('#b-' + b).onchange = () => applyPanel();
   window.addEventListener('resize', () => { drawStrip(); drawCompare(); drawOverlay(); });
   overlayRowDrag();
