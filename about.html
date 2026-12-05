@@ -22,12 +22,12 @@
 <h1 style="font-size:clamp(30px,4vw,44px)">Limitations</h1>
 <p>ConductionSim is a teaching simulation. Keep these limits in mind:</p>
 <ul>
-<li>One generic heart: patient anatomy, scar and chamber size are not modelled.</li>
-<li>Conduction is isotropic; fibre direction is ignored.</li>
-<li>The model EKG is approximate. Chest-lead patterns and bundle branch block morphology are realistic, but the limb-lead axis is not fitted, and fascicular blocks do not reproduce clinical axis shifts. Pattern identification therefore relies on published criteria rather than on the simulation.</li>
-<li>Digitising photos, faded prints and unusual layouts can fail; check the overlay before trusting measurements. When beats do not match their own lead template the reader reports <i>low tracing quality</i>. QRS width is overestimated in fast VT, where QRS and T fuse.</li>
+<li>Anatomic heart mesh does not model patient-specific anatomy.</li>
+<li>Conduction is isotropic; fiber orientation is ignored.</li>
+<li>The digitizer stumbles with photo orientation, faded tracings, crinkled paper, and non-standard layouts.</li>
+<li>QRS duration is overestimated in fast ventricular tachyarrhythmias, where QRS and T waves fuse.</li>
 <li>Second- and third-degree AV block are detected less reliably, and P waves hidden inside T waves (2:1 block) are often missed. Check the ▼ markers and add or remove P waves where needed.</li>
-<li>VT exit-site regions are teaching approximations and must never guide ablation.</li>
+<li>VT exit-site regions are teaching approximations.</li>
 </ul>
 
 <h2>References</h2>

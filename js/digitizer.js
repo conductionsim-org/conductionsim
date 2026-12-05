@@ -257,6 +257,13 @@
       if (D[i] >= thrD && sat[i] < 110) trace[i] = 1;
       else if (sat[i] > 40 || D[i] > 18) grid[i] = 1;
     }
+    // hysteresis: faint parts of a stroke (steep QRS limbs, JPEG-softened trace) join the ink when they touch it
+    // (only on dense dark grids, where the trace contrast is low)
+    if (cFrac(t1) > 0.08) { const lo = Math.round((t1 + thrD) / 2); const q = new Int32Array(n); let qt = 0;
+      for (let i = 0; i < n; i++) if (trace[i]) q[qt++] = i;
+      for (let qh = 0; qh < qt; qh++) { const i = q[qh], x = i % W;
+        for (let dy = -W; dy <= W; dy += W) for (let dx = -1; dx <= 1; dx++) { const j = i + dy + dx; if (j < 0 || j >= n || (dx < 0 && x === 0) || (dx > 0 && x === W - 1)) continue;
+          if (!trace[j] && D[j] >= lo && sat[j] < 110) { trace[j] = 1; grid[j] = 0; q[qt++] = j; } } } }
     // dark printed grid lines: within each tile, a pixel row (column) that is mostly ink is a grid line. Its pixels
     // are cleared unless ink continues above/below (left/right), i.e. a trace crosses it there.
     { const TW = Math.max(60, Math.round(W / 7)), TH = Math.max(60, Math.round(Hh / 6)); const kill = new Uint8Array(n);
@@ -474,7 +481,45 @@
     for (let i = last + 1; i < out.length; i++) out[i] = out[last];
     return out;
   }
+  function traceBandGreedy(M, yTop, yBot, x0, x1, yStart) {
+    const { W, trace } = M; const out = new Float64Array(x1 - x0 + 1).fill(NaN);
+    let prev = yStart;
+    for (let x = x0; x <= x1; x++) {
+      const runs = []; let inRun = false, rs = 0;
+      for (let y = yTop; y <= yBot; y++) {
+        const v = trace[y * W + x];
+        if (v && !inRun) { inRun = true; rs = y; } else if (!v && inRun) { inRun = false; runs.push([rs, y - 1]); }
+      }
+      if (inRun) runs.push([rs, yBot]);
+      if (!runs.length) continue;
+      let best = null, bd = Infinity;
+      for (const r of runs) { const d = prev < r[0] ? r[0] - prev : (prev > r[1] ? prev - r[1] : 0); if (d < bd) { bd = d; best = r; } }
+      if (bd > (yBot - yTop) * 0.6) continue;
+      let y;
+      if (best[1] - best[0] > 3) y = Math.abs(best[0] - prev) > Math.abs(best[1] - prev) ? best[0] : best[1];
+      else y = (best[0] + best[1]) / 2;
+      out[x - x0] = y; prev = y;
+    }
+    // interpolate gaps
+    let last = -1;
+    for (let i = 0; i < out.length; i++) {
+      if (!isNaN(out[i])) { if (last >= 0 && i - last > 1) for (let k = last + 1; k < i; k++) out[k] = out[last] + (out[i] - out[last]) * (k - last) / (i - last); last = i; }
+    }
+    let first = out.findIndex(v => !isNaN(v)); if (first < 0) return null;
+    for (let i = 0; i < first; i++) out[i] = out[first];
+    for (let i = last + 1; i < out.length; i++) out[i] = out[last];
+    return out;
+  }
 
+  // fraction of a traced path that runs over blank paper (teleports between strokes, gap interpolation)
+  function offInk(M, tr, x0) {
+    const { W, H, trace } = M; let off = 0, tot = 0;
+    for (let i = 1; i < tr.length; i++) {
+      const x = x0 + i; const a = Math.round(Math.min(tr[i - 1], tr[i])), b = Math.round(Math.max(tr[i - 1], tr[i]));
+      for (let y = Math.max(0, a - 1); y <= Math.min(H - 1, b + 1); y++) { tot++; const p = y * W + x; if (!trace[p] && !trace[p - 1] && !(x + 1 < W && trace[p + 1])) off++; }
+    }
+    return tot ? off / tot : 1;
+  }
   function medianOf(a) { const b = Array.from(a).filter(v => isFinite(v)).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; }
   function pct(a, q) { const b = Array.from(a).filter(v => isFinite(v)).sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(q * b.length))] : 0; }
 
@@ -567,7 +612,10 @@
       for (let x = 0; x < M.W; x++) if (colHits[x]) { if (x < xs) xs = x; if (x > xe) xe = x; }
       if (fr.x1 > fr.x0) { xs = Math.max(xs, fr.x0 - Math.round(2 * pxPerMm)); xe = Math.min(xe, fr.x1 + Math.round(2 * pxPerMm)); }
       if (xe - xs < 20 * pxPerMm) continue;
-      const tr = traceBand(M, yTop, yBot, xs, xe, y, y);
+      const trV = traceBand(M, yTop, yBot, xs, xe, y, y);
+      const trG = traceBandGreedy(M, Math.max(0, Math.round(y - 0.6 * pitchUp)), Math.min(M.H - 1, Math.round(y + 0.6 * pitchDn)), xs, xe, y);
+      const cV = trV ? offInk(M, trV, xs) : 9, cG = trG ? offInk(M, trG, xs) : 9;
+      const tr = cG < cV ? trG : trV; // keep whichever path stays on the ink
       if (!tr) continue;
       // calibration pulse: a plateau >= 6 mm above the baseline lasting 1.5-8 mm within the first/last 30 mm
       const cut = (fromStart) => {
@@ -867,13 +915,37 @@
   }
 
   // ======================================================================= measurements
+  // beat centres from slope energy can toggle between the limbs of a wide complex; re-align every beat to the
+  // per-lead median template by cross-correlation (summed over all lead windows that hold the beat)
+  function alignBeats(D, times, rrMed) {
+    const fs = D.fs, segs = allSegs(D); const L = Math.round(Math.min(0.12, rrMed / 4000) * fs), Rt = Math.round(Math.min(0.2, rrMed / 2000 * 0.9) * fs), LG = Math.round(0.05 * fs);
+    let t = times.slice();
+    for (let it = 0; it < 2; it++) {
+      const score = t.map(() => new Float64Array(2 * LG + 1));
+      for (const s of segs) {
+        const ks = t.map(bt => Math.round((bt - s.t0) * fs)); const ok = k => k - L - LG >= 0 && k + Rt + LG < s.sig.length;
+        const use = ks.filter(ok); if (use.length < 2) continue;
+        const T = new Float64Array(L + Rt + 1), col = [];
+        for (let j = 0; j <= L + Rt; j++) { col.length = 0; for (const k of use) col.push(s.sig[k - L + j]); col.sort((a, b) => a - b); T[j] = col[col.length >> 1]; }
+        let tm = 0; for (const v of T) tm += v; tm /= T.length; let tv = 0; for (let j = 0; j < T.length; j++) { T[j] -= tm; tv += T[j] * T[j]; } if (tv < 1e-6) continue;
+        const w = s.rhythm ? 2 : 1;
+        ks.forEach((k, b) => { if (!ok(k)) return; for (let lg = -LG; lg <= LG; lg++) { let sm = 0, sxx = 0, sxy = 0; for (let j = 0; j <= L + Rt; j++) sm += s.sig[k + lg - L + j]; sm /= T.length; for (let j = 0; j <= L + Rt; j++) { const y = s.sig[k + lg - L + j] - sm; sxx += y * y; sxy += y * T[j]; } score[b][lg + LG] += w * (sxx > 1e-9 ? sxy / Math.sqrt(sxx * tv) : 0); } });
+      }
+      t = t.map((bt, b) => { const sc = score[b]; let bi = LG; for (let i = 0; i < sc.length; i++) if (sc[i] > sc[bi]) bi = i; return sc[bi] > 0 ? bt + (bi - LG) / fs : bt; });
+    }
+    return t;
+  }
   function measure(D, opt) {
     opt = opt || {};
     const fs = D.fs, segs = D.segs;
     const Q = detectQRS(D);
     if (!Q || Q.beats.length < 2) return { ok: false, hr: 0, rr: [], rrCV: 0, beatTimes: [] };
     const beats = Q.beats;
-    const beatTimes = beats.map(b => b.c / fs);
+    let beatTimes = beats.map(b => b.c / fs);
+    const rr0 = []; for (let i = 1; i < beatTimes.length; i++) rr0.push((beatTimes[i] - beatTimes[i - 1]) * 1000);
+    // one fiducial per beat: align each beat to the lead templates, then shift its detection window with it
+    { const al = alignBeats(D, beatTimes, rr0.length ? medianOf(rr0) : 1000);
+      beats.forEach((bt, k) => { const d = Math.round((al[k] - beatTimes[k]) * fs); bt.c += d; bt.on += d; bt.off += d; }); beatTimes = al; }
     const rr = []; for (let i = 1; i < beatTimes.length; i++) rr.push((beatTimes[i] - beatTimes[i - 1]) * 1000);
     const rrMed = rr.length ? medianOf(rr) : 1000;
     const rrMean = rr.length ? rr.reduce((a, b) => a + b, 0) / rr.length : 1000;
@@ -883,11 +955,12 @@
     const pre = Math.round(Math.min(0.45, rrMed / 1000 * 0.5) * fs), post = Math.round(Math.min(0.55, rrMed / 1000 * 0.75) * fs);
     const med = {};
     // dominant beats only: premature beats (PAC/PVC) are excluded from the median template
-    const dom = beatTimes.filter((t, k) => !(k && rr[k - 1] < 0.8 * rrMed));
+    const alT = beatTimes;
+    const dom = alT.filter((t, k) => !(k && rr[k - 1] < 0.8 * rrMed));
     for (const nm of LEADS) {
       const s = segs[nm]; if (!s) continue;
       const acc = new Float64Array(pre + post), cnt = new Float64Array(pre + post); let nb = 0;
-      for (const bt of (dom.length >= 2 ? dom : beatTimes)) {
+      for (const bt of (dom.length >= 2 ? dom : alT)) {
         const k = Math.round((bt - s.t0) * fs); if (k - pre < 0 || k + post > s.sig.length) continue;
         for (let j = 0; j < pre + post; j++) { acc[j] += s.sig[k - pre + j]; cnt[j]++; } nb++;
       }

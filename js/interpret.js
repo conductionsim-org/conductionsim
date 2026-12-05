@@ -37,7 +37,10 @@
     // --- rhythm class (beat-by-beat P waves, AV relationship, atrial spectrum)
     const R = classifyRhythm(m, irr);
     let dx = R.dx;
-    if (wide && hr > 100 && !R.organisedP && irr < 0.12 && dx !== 'afl') {
+    // a P wave that sits inside the preceding T wave of a fast regular wide-complex rhythm cannot be told apart from
+    // repolarisation: treat the rhythm as VT until proven otherwise (Josephson & Callans)
+    const pInT = R.organisedP && wide && hr >= 130 && m.pr != null && (m.rrMed - m.pr) < 450 * Math.sqrt(m.rrMed / 1000);
+    if (wide && hr > 100 && (!R.organisedP || pInT) && irr < 0.12 && dx !== 'afl') {
       dx = 'vt'; sc.rhythm = 'vt';
       F.push({ k: 'Rhythm', v: 'Wide-complex regular tachycardia, no consistent P waves', d: 'treated as monomorphic VT (aberrant SVT cannot be excluded from the surface ECG alone)', ref: 'Josephson & Callans 2005' });
       sc.vt = localizeVT(m, F, { v1, allPos, allNeg, transition, infPos, infNeg, axis, qrs });
