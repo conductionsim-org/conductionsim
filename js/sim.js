@@ -542,8 +542,7 @@ async function analyseImage(opts) {
   const ctx = c.getContext('2d'); const im = ctx.getImageData(0, 0, c.width, c.height);
   const o = Object.assign({}, opts || {});
   const lay = $('#sel-layout').value; if (lay !== 'auto') o.layout = lay;
-  const pm = parseFloat($('#inp-pxmm').value); if (pm > 0) o.pxPerMm = pm;
-  o.speed = parseFloat($('#sel-speed').value) || 25; o.gainMm = parseFloat($('#sel-gain').value) || undefined;
+  o.speed = parseFloat($('#sel-speed').value) || 25; 
   if (S.rowOverride) o.rows = S.rowOverride;
   let D;
   try { D = DG.digitize(im, o); } catch (err) { setStatus('Digitisation failed: ' + err.message, true); return; }
@@ -853,7 +852,7 @@ function bindUI() {
   document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) { S.rowOverride = null; handleFile(f); } });
   $('#sel-demo').onchange = e => { const v = e.target.value; if (!v) return; if (v.startsWith('sample:')) { const [, n] = v.split(':'); loadSample(n, e.target.selectedOptions[0].textContent.replace(/^Sample ECG — /, '')); } else loadDemo(v); };
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.t));
-  for (const id of ['#sel-layout', '#sel-speed', '#sel-gain']) $(id).onchange = () => { S.rowOverride = null; analyseImage(); };
+  for (const id of ['#sel-layout', '#sel-speed']) $(id).onchange = () => { S.rowOverride = null; analyseImage(); };
   $('#btn-reanalyse').onclick = () => { S.rowOverride = null; analyseImage(); };
   $('#btn-pedit').onclick = () => { S.pEdit = !S.pEdit; $('#btn-pedit').setAttribute('aria-pressed', S.pEdit); $('#ecg-wrap').classList.toggle('pedit', S.pEdit); setStatus(S.pEdit ? 'Edit P waves: tap a ▼ marker to remove it, or tap the tracing where a P wave is to add one.' : 'P-wave editing off.'); };
   $('#btn-pauto').onclick = () => { S.pList = null; remeasure(); };

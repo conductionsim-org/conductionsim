@@ -56,6 +56,8 @@ footer{height:132px;border-top:1px solid var(--ln);background:var(--pn);padding:
 #strip,#strip-cur{position:absolute;inset:0;width:100%;height:100%}#strip-cur{cursor:pointer}
 .tr{display:flex;align-items:center;gap:8px}
 .tr .btn{padding:4px 9px;min-width:34px}
+.tr #btn-play{min-width:56px;min-height:44px;font-size:18px;padding:6px 16px;border-radius:10px}
+@media (pointer:coarse){.tr #btn-play{min-width:64px;min-height:52px;font-size:20px}.tr .btn{min-height:44px}}
 .seekw{position:relative;flex:1;height:26px}
 #seek{width:100%;margin:0;position:absolute;top:4px;accent-color:var(--ac)}
 #ticks{position:absolute;left:0;right:0;top:20px;height:6px;pointer-events:none}
@@ -124,16 +126,14 @@ a{color:#d0d3d6}
       <div class="row">
         <label>Layout <select id="sel-layout"><option value="auto">auto</option><option>3x4</option><option>3x4+1</option><option>3x4+2</option><option>3x4+3</option><option>6x2</option><option>12x1</option></select></label>
         <label>Speed <select id="sel-speed"><option value="25">25 mm/s</option><option value="50">50 mm/s</option></select></label>
-        <label>Gain <select id="sel-gain"><option value="">auto</option><option value="10">10 mm/mV</option><option value="5">5 mm/mV</option><option value="20">20 mm/mV</option></select></label>
       </div>
       <div class="row">
-        <label>px/mm <input id="inp-pxmm" type="number" step="0.01" placeholder="auto"></label>
         <label><input id="chk-trace" type="checkbox" checked> show extracted traces</label>
         <button class="btn" id="btn-reanalyse">Re-analyse</button>
       </div>
       <div class="row"><button class="btn" id="btn-pedit" aria-pressed="false" disabled>Edit P waves</button><button class="btn" id="btn-pauto" hidden>Use automatic P waves</button><span id="p-sum" class="hint" style="margin:0"></span></div>
       <div id="ecg-wrap" class="empty"><canvas id="ecg-img"></canvas></div>
-      <h3>Conduction block</h3>
+      <h3>Intraventricular conduction delays</h3>
       <div class="chk"><label><input id="b-RBB" type="checkbox"> Right bundle</label><label><input id="b-LBB" type="checkbox"> Left bundle</label><label><input id="b-LAF" type="checkbox"> Left anterior fascicle</label><label><input id="b-LPF" type="checkbox"> Left posterior fascicle</label></div>
       <h3>Median beat vs model (QRS-aligned)</h3>
       <div class="cmpw"><canvas id="cmp"></canvas><canvas id="cmp-cur"></canvas></div>
