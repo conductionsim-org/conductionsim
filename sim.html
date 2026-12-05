@@ -60,7 +60,7 @@ footer{height:132px;border-top:1px solid var(--ln);background:var(--pn);padding:
 #seek{width:100%;margin:0;position:absolute;top:4px;accent-color:var(--ac)}
 #ticks{position:absolute;left:0;right:0;top:20px;height:6px;pointer-events:none}
 #ticks i{position:absolute;width:2px;height:6px;background:#8a8e93;opacity:.7;transform:translateX(-1px)}
-#tread{color:var(--mu);min-width:250px;font-variant-numeric:tabular-nums}
+#tread{color:var(--mu);min-width:0;font-variant-numeric:tabular-nums}
 #speed{width:130px;accent-color:var(--bl)}
 #drop{position:fixed;inset:0;background:rgba(255,255,255,.05);border:3px dashed var(--ac);display:none;align-items:center;justify-content:center;font-size:18px;z-index:9;pointer-events:none}#drop.on{display:flex}
 .note{font-size:11px;color:#83878c;margin-top:12px;line-height:1.45}
@@ -82,6 +82,8 @@ a{color:#d0d3d6}
 @media (max-width:900px){header{flex-wrap:wrap}#status{flex-basis:100%;order:9}.nav{margin-left:auto}#disp{position:static;margin:8px;grid-template-columns:1fr 1fr}#legend{display:none}#vp{height:auto}#view{height:56vh}main{height:auto;grid-template-rows:auto auto}.tr{flex-wrap:wrap}.seekw{flex-basis:100%;order:-1}#speed{width:100px}footer{grid-template-rows:56px auto}}
 @media (max-width:900px){footer{position:sticky;bottom:0;z-index:6;box-shadow:0 -8px 24px rgba(0,0,0,.5)}footer{grid-template-rows:44px auto}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+#sel-demo{max-width:100%;min-width:0}
+.numf{color:var(--mu);display:flex;gap:5px;align-items:center;white-space:nowrap}.numf input{width:62px;background:var(--pn2);border:1px solid var(--ln);border-radius:6px;padding:4px 6px;color:var(--tx);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -117,7 +119,6 @@ a{color:#d0d3d6}
     <div id="legend"><span class="sw" style="background:#fff2a0"></span>wavefront<span class="sw" style="background:#e5662a"></span>depolarised<span class="sw" style="background:#6b2e33"></span>resting · click the heart to set an ectopic / VT exit site · click it again to remove</div>
   </section>
   <aside>
-    <div class="tabs"><button class="tab on" data-t="ecg">ECG</button><button class="tab" data-t="model">Variables</button></div>
     <div class="pane on" id="pane-ecg">
       <div class="row">
         <label>Layout <select id="sel-layout"><option value="auto">auto</option><option>3x4</option><option>3x4+1</option><option>3x4+2</option><option>3x4+3</option><option>6x2</option><option>12x1</option></select></label>
@@ -131,33 +132,23 @@ a{color:#d0d3d6}
       </div>
       <div class="row"><button class="btn" id="btn-pedit" aria-pressed="false" disabled>Edit P waves</button><button class="btn" id="btn-pauto" hidden>Use automatic P waves</button><span id="p-sum" class="hint" style="margin:0"></span></div>
       <div id="ecg-wrap" class="empty"><canvas id="ecg-img"></canvas></div>
-      <div class="hint">Grey cursor = current moment of the animation. Click a trace to jump there; drag a blue dashed row line to correct a mis-detected lead row. ▼ marks a P wave: turn on <b>Edit P waves</b>, then tap a marker to remove it or tap the tracing to add one; the rhythm and the 3D model update.</div>
-      <h3>Median beat vs model (QRS-aligned)</h3>
-      <div class="cmpw"><canvas id="cmp"></canvas><canvas id="cmp-cur"></canvas></div>
-      <div class="hint">Grey: recorded median beat. Green: model-predicted ECG (dipole forward model, single amplitude fit).</div>
-      <div class="credit">Heart geometry: “Anatomically Correct Human Heart” by Pigcraft (Sketchfab), CC BY 4.0, remeshed and segmented for simulation. <a href="about.html#credits">Full credits</a></div>
-      <div class="note">Educational use only: one generic heart, automated reading, not for diagnosis or procedures. <a href="about.html">Limitations and references</a></div>
-    </div>
-    <div class="pane" id="pane-model">
-      <div class="sl"><span>Heart rate (bpm)</span><input id="m-hr" type="range" min="30" max="220" value="70"><span id="m-hr-v">70</span></div>
-      <div class="sl"><span>PR interval (ms)</span><input id="m-pr" type="range" min="100" max="400" value="160"><span id="m-pr-v">160</span></div>
-      <div class="sl"><span>Myocardial CV (m/s)</span><input id="m-myo" type="range" min="0.25" max="0.9" step="0.01" value="0.6"><span id="m-myo-v">0.60</span></div>
       <h3>Conduction block</h3>
       <div class="chk"><label><input id="b-RBB" type="checkbox"> Right bundle</label><label><input id="b-LBB" type="checkbox"> Left bundle</label><label><input id="b-LAF" type="checkbox"> Left anterior fascicle</label><label><input id="b-LPF" type="checkbox"> Left posterior fascicle</label></div>
-      <div class="note">Click anywhere on the ventricles to place a ventricular focus / VT exit site, or on the atria for an ectopic atrial focus. Click the same spot again to remove it.</div>
+      <h3>Median beat vs model (QRS-aligned)</h3>
+      <div class="cmpw"><canvas id="cmp"></canvas><canvas id="cmp-cur"></canvas></div>
     </div>
   </aside>
 </main>
 <footer>
   <div class="stripw"><canvas id="strip"></canvas><canvas id="strip-cur"></canvas></div>
   <div class="tr">
-    <button class="btn" id="btn-prev" title="Jump to the previous beat" aria-label="Previous beat">⏮</button>
     <button class="btn" id="btn-back" title="Step back 5 milliseconds (← key)" aria-label="Step back 5 milliseconds">−5 ms</button>
     <button class="btn" id="btn-play" aria-label="Pause">❚❚</button>
     <button class="btn" id="btn-fwd" title="Step forward 5 milliseconds (→ key)" aria-label="Step forward 5 milliseconds">+5 ms</button>
-    <button class="btn" id="btn-next" title="Jump to the next beat" aria-label="Next beat">⏭</button>
     <div class="seekw"><input id="seek" type="range" min="0" max="10" value="0" step="0.001" aria-label="Seek"><div id="ticks"></div></div>
     <span id="tread">0.000 s</span>
+    <label class="numf">Heart rate <input id="m-hr" type="number" inputmode="numeric" min="30" max="250" step="1" value="70" aria-label="Heart rate in beats per minute"> bpm</label>
+    <label class="numf">PRI <input id="m-pr" type="number" inputmode="numeric" min="80" max="500" step="5" value="160" aria-label="PR interval in milliseconds"> ms</label>
     <label style="color:var(--mu);display:flex;gap:6px;align-items:center">Speed <input id="speed" type="range" min="-2" max="0" step="0.01" value="-0.92" aria-label="Playback speed"><span id="speed-v" style="min-width:48px">0.12×</span></label>
   </div>
 </footer>
