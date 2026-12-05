@@ -713,15 +713,55 @@ function drawCompare() {
     if (m && m.med[l]) { const md = m.med[l].sig; x.strokeStyle = 'rgba(200,205,215,.65)'; x.lineWidth = 1.2; x.beginPath(); let first = true; for (let i = 0; i < md.length; i++) { const tt = (i - m.on) / m.fs * 1000 + sim.vmin; if (tt < t0 || tt > t1) continue; const px = ox + (tt - t0) / span * cw, py = oy - md[i] * ys; first ? x.moveTo(px, py) : x.lineTo(px, py); first = false; } x.stroke(); }
     const L = sim.ecg.leads[l]; x.strokeStyle = '#7dff3a'; x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * g * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
   }
-  S.cmpGeom = { t0, span, cw, ch, cols, rows };
+  S.cmpGeom = { t0, span, cw, ch, cols, rows, ys, g, order };
+  S.ph = null; // geometry changed: restart the phosphor trail
 }
 function drawCursors() {
-  // strip cursor & compare cursor (overlay canvases)
-  const c1 = $('#strip-cur'), c2 = $('#cmp-cur'); const TL = S.timeline; if (!TL) return;
-  for (const [cnv, f] of [[c1, (W) => [S.t / TL.dur * W]], [c2, () => { const g = S.cmpGeom; if (!g || !isFinite(S.tv)) return []; const tt = S.tv; if (tt < g.t0 || tt > g.t0 + g.span) return []; const xs = []; for (let c = 0; c < g.cols; c++) xs.push(c * g.cw + (tt - g.t0) / g.span * g.cw); return xs; }]]) {
-    const W = cnv.clientWidth, H = cnv.clientHeight; if (cnv.width !== W || cnv.height !== H) { cnv.width = W; cnv.height = H; }
-    const x = cnv.getContext('2d'); x.clearRect(0, 0, W, H); x.strokeStyle = '#d7d9dc'; x.lineWidth = 1.5;
-    for (const px of f(W)) { x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
+  // rhythm-strip cursor line
+  const c1 = $('#strip-cur'); const TL = S.timeline; if (!TL) return;
+  { const W = c1.clientWidth, H = c1.clientHeight; if (c1.width !== W || c1.height !== H) { c1.width = W; c1.height = H; }
+    const x = c1.getContext('2d'); x.clearRect(0, 0, W, H); x.strokeStyle = '#d7d9dc'; x.lineWidth = 1.5;
+    const px = S.t / TL.dur * W; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
+  drawPhosphor();
+}
+// median-beat panel: a phosphor dot rides each model trace and leaves a slowly fading trail (CRT style)
+function drawPhosphor() {
+  const cnv = $('#cmp-cur'), G2 = S.cmpGeom; if (!cnv || !G2 || !S.sim) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = cnv.clientWidth, H = cnv.clientHeight;
+  const PW = Math.round(W * dpr), PH = Math.round(H * dpr);
+  if (cnv.width !== PW || cnv.height !== PH) { cnv.width = PW; cnv.height = PH; S.ph = null; }
+  if (!S.phC || S.phC.width !== PW || S.phC.height !== PH) { S.phC = document.createElement('canvas'); S.phC.width = PW; S.phC.height = PH; S.ph = null; }
+  const tr = S.phC.getContext('2d'); tr.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const now = performance.now(), dt = S.phT ? Math.min(0.25, (now - S.phT) / 1000) : 0; S.phT = now;
+  if (!S.ph) { tr.setTransform(1, 0, 0, 1, 0, 0); tr.clearRect(0, 0, PW, PH); tr.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  // the trail fades exponentially (time constant ~0.8 s of wall-clock time)
+  tr.globalCompositeOperation = 'destination-out'; tr.fillStyle = `rgba(0,0,0,${1 - Math.exp(-dt / 0.8)})`; tr.fillRect(0, 0, W, H);
+  tr.globalCompositeOperation = 'source-over';
+  const tv = S.tv, inWin = isFinite(tv) && tv >= G2.t0 && tv <= G2.t0 + G2.span;
+  let pts = null;
+  if (inWin) {
+    pts = [];
+    for (let r = 0; r < G2.rows; r++) for (let c = 0; c < G2.cols; c++) {
+      const L = S.sim.ecg.leads[G2.order[r][c]]; const v = L ? (L[Math.round(tv)] || 0) : 0;
+      pts.push([c * G2.cw + (tv - G2.t0) / G2.span * G2.cw, r * G2.ch + G2.ch / 2 - v * G2.g * G2.ys]);
+    }
+    const prev = S.ph;
+    if (prev && tv > prev.tv && tv - prev.tv < 60) {
+      tr.lineCap = 'round'; tr.lineJoin = 'round';
+      tr.strokeStyle = 'rgba(125,255,58,0.35)'; tr.lineWidth = 6; tr.beginPath(); pts.forEach((p, k) => { tr.moveTo(prev.pts[k][0], prev.pts[k][1]); tr.lineTo(p[0], p[1]); }); tr.stroke();
+      tr.strokeStyle = 'rgba(205,255,170,0.95)'; tr.lineWidth = 2; tr.beginPath(); pts.forEach((p, k) => { tr.moveTo(prev.pts[k][0], prev.pts[k][1]); tr.lineTo(p[0], p[1]); }); tr.stroke();
+    }
+    S.ph = { tv, pts };
+  } else S.ph = null;
+  // compose: trail, then the bright beam spot on top
+  const x = cnv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, PW, PH); x.drawImage(S.phC, 0, 0);
+  if (pts) {
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const [px, py] of pts) {
+      const gr = x.createRadialGradient(px, py, 0, px, py, 7);
+      gr.addColorStop(0, 'rgba(245,255,235,1)'); gr.addColorStop(0.25, 'rgba(190,255,150,0.9)'); gr.addColorStop(0.6, 'rgba(125,255,58,0.35)'); gr.addColorStop(1, 'rgba(125,255,58,0)');
+      x.fillStyle = gr; x.beginPath(); x.arc(px, py, 7, 0, Math.PI * 2); x.fill();
+    }
   }
 }
 function renderBeatTicks() {
@@ -789,7 +829,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   const TL = S.timeline;
   if (S.playing && TL) { S.t += dt * S.speed; if (S.t > TL.dur) S.t = 0; }
-  if (TL) { $('#seek').value = S.t; $('#tread').textContent = `${S.t.toFixed(3)} s into recording` + (isFinite(S.tv) && S.tv > -1000 ? ` · beat time ${Math.round(S.tv - (S.sim ? S.sim.vmin : 0))} ms from QRS onset` : ''); }
+  if (TL) $('#seek').value = S.t;
   if (S.sim) updateColors(S.t);
   draw(); drawCursors();
   if (S.img && (S.playing || S._lastOv !== S.t)) { if (now - (S._ovT || 0) > 60) { drawOverlay(); S._ovT = now; S._lastOv = S.t; } }

@@ -60,11 +60,11 @@ footer{height:132px;border-top:1px solid var(--ln);background:var(--pn);padding:
 #seek{width:100%;margin:0;position:absolute;top:4px;accent-color:var(--ac)}
 #ticks{position:absolute;left:0;right:0;top:20px;height:6px;pointer-events:none}
 #ticks i{position:absolute;width:2px;height:6px;background:#8a8e93;opacity:.7;transform:translateX(-1px)}
-#tread{color:var(--mu);min-width:0;font-variant-numeric:tabular-nums}
+
 #speed{width:130px;accent-color:var(--bl)}
 #drop{position:fixed;inset:0;background:rgba(255,255,255,.05);border:3px dashed var(--ac);display:none;align-items:center;justify-content:center;font-size:18px;z-index:9;pointer-events:none}#drop.on{display:flex}
 .note{font-size:11px;color:#83878c;margin-top:12px;line-height:1.45}
-@media (max-width:900px){main{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto}aside{border-left:0;border-top:1px solid var(--ln)}footer{height:auto}#tread{min-width:0}}
+@media (max-width:900px){main{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto}aside{border-left:0;border-top:1px solid var(--ln)}footer{height:auto}}
 
 .brand{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:15px;white-space:nowrap}
 .nav{display:flex;gap:14px}.nav a{color:var(--mu);text-decoration:none}.nav a:hover{color:var(--tx)}
@@ -146,7 +146,6 @@ a{color:#d0d3d6}
     <button class="btn" id="btn-play" aria-label="Pause">❚❚</button>
     <button class="btn" id="btn-fwd" title="Step forward 5 milliseconds (→ key)" aria-label="Step forward 5 milliseconds">+5 ms</button>
     <div class="seekw"><input id="seek" type="range" min="0" max="10" value="0" step="0.001" aria-label="Seek"><div id="ticks"></div></div>
-    <span id="tread">0.000 s</span>
     <label class="numf">Heart rate <input id="m-hr" type="number" inputmode="numeric" min="30" max="250" step="1" value="70" aria-label="Heart rate in beats per minute"> bpm</label>
     <label class="numf">PRI <input id="m-pr" type="number" inputmode="numeric" min="80" max="500" step="5" value="160" aria-label="PR interval in milliseconds"> ms</label>
     <label style="color:var(--mu);display:flex;gap:6px;align-items:center">Speed <input id="speed" type="range" min="-2" max="0" step="0.01" value="-0.92" aria-label="Playback speed"><span id="speed-v" style="min-width:48px">0.12×</span></label>
