@@ -26,25 +26,9 @@
 <li>Conduction is isotropic; fibre direction is ignored.</li>
 <li>The model EKG is approximate. Chest-lead patterns and bundle branch block morphology are realistic, but the limb-lead axis is not fitted, and fascicular blocks do not reproduce clinical axis shifts. Pattern identification therefore relies on published criteria rather than on the simulation.</li>
 <li>Digitising photos, faded prints and unusual layouts can fail; check the overlay before trusting measurements. When beats do not match their own lead template the reader reports <i>low tracing quality</i>. QRS width is overestimated in fast VT, where QRS and T fuse.</li>
-<li>Second- and third-degree AV block are rare in the validation data (16 test recordings); P waves hidden inside T waves (2:1 block) are often missed. Check the ▼ markers and add or remove P waves where needed.</li>
+<li>Second- and third-degree AV block are detected less reliably, and P waves hidden inside T waves (2:1 block) are often missed. Check the ▼ markers and add or remove P waves where needed.</li>
 <li>VT exit-site regions are teaching approximations and must never guide ablation.</li>
 </ul>
-
-<h2 id="reader">How the EKG reader works</h2>
-<p>Everything runs in your browser. Photos are straightened (page outline and grid angle), shading and colour casts are evened out, and ink is separated from grid lines by local contrast. Each lead is traced with a shortest-path tracker that keeps to its own row. Beats are found from the slope energy of all twelve lead windows plus the rhythm strip. The average QRS-T complex is subtracted beat by beat, which leaves the atrial activity. P waves are then picked by a matched filter on the rhythm strip, confirmed in leads II, III, aVF and V1. Atrial flutter is recognised from atrial waves that repeat every 150–300 ms. AV block, atrial fibrillation and premature atrial beats follow from the P-wave and beat timing. Every detected P wave is shown as a ▼ marker. Tap a marker to remove it or tap the tracing to add one, and the rhythm and the 3D model update.</p>
-<h3>Validation</h3>
-<p>Tested on 224 PTB-XL recordings weighted toward rhythms where P waves matter. They were rendered as clean, scanned-looking and photo-like JPEGs with ECG-Image-Kit, the PhysioNet Challenge 2024 setup. Thresholds were tuned on 139 recordings (folds 1–8) and the results below come from the 85 held-out recordings (folds 9–10). Reference P waves are ECGDeli fiducials and reference PR intervals are GE 12SL measurements from PTB-XL+.</p>
-<div style="overflow-x:auto"><table class="vt">
-<thead><tr><th></th><th colspan="2">Clean</th><th colspan="2">Scanned</th><th colspan="2">Photo</th></tr><tr><th></th><th>before</th><th>now</th><th>before</th><th>now</th><th>before</th><th>now</th></tr></thead>
-<tbody>
-<tr><td>Rhythm class correct</td><td>26 %</td><td>72 %</td><td>15 %</td><td>35 %</td><td>15 %</td><td>31 %</td></tr>
-<tr><td>P waves found (sensitivity)</td><td>0 %</td><td>89 %</td><td>0 %</td><td>51 %</td><td>0 %</td><td>21 %</td></tr>
-<tr><td>Detected P waves that are real (precision)</td><td>6 %</td><td>89 %</td><td>0 %</td><td>65 %</td><td>20 %</td><td>42 %</td></tr>
-<tr><td>PR interval error (mean abs.)</td><td>84 ms</td><td>12 ms</td><td>—</td><td>25 ms</td><td>91 ms</td><td>25 ms</td></tr>
-<tr><td>Traced signal vs. true waveform (median r)</td><td>0.15</td><td>0.97</td><td>0.16</td><td>0.69</td><td>0.09</td><td>0.37</td></tr>
-<tr><td>QRS complexes found</td><td>29 %</td><td>98 %</td><td>44 %</td><td>88 %</td><td>38 %</td><td>65 %</td></tr>
-</tbody></table></div>
-<p class="small">Rhythm classes: sinus (including sinus arrhythmia), first-degree AV block, premature atrial complexes, atrial fibrillation, atrial flutter, second- and third-degree AV block. "Before" is the December 2026 reader.</p>
 
 <h2>References</h2>
 <ol class="refs">
@@ -76,12 +60,13 @@
 <li>Heart geometry: “<a href="https://sketchfab.com/3d-models/anatomically-correct-human-heart-54fa880728d14c11afff78be8721620a">Anatomically Correct Human Heart</a>” by <a href="https://sketchfab.com/s8819296">Pigcraft</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Changes: remeshed, simplified, segmented into chambers and voxelised for simulation.</li>
 <li>PDF reading: <a href="https://mozilla.github.io/pdf.js/">PDF.js</a> by Mozilla, Apache License 2.0 (<a href="vendor/pdfjs/LICENSE">licence text</a>).</li>
 <li>Sample EKGs “PTB-XL …” are recordings from <a href="https://physionet.org/content/ptb-xl/1.0.3/">PTB-XL</a> (Wagner P, Strodthoff N, Bousseljot R, Samek W, Schaeffter T; PhysioNet), licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Changes: plotted as 12-lead printouts with <a href="https://github.com/alphanumericslab/ecg-image-kit">ECG-Image-Kit</a> (BSD 3-Clause, Alphanumerics Lab) and reduced to 16 colours. Record numbers are the PTB-XL <code>ecg_id</code>. The VT sample is computer-generated by the ConductionSim model.</li>
-<li>Validation used PTB-XL and <a href="https://physionet.org/content/ptb-xl-plus/1.0.1/">PTB-XL+</a> (Strodthoff N, et al.; CC BY 4.0) via PhysioNet.</li>
+<li>Testing of the EKG reader used PTB-XL and <a href="https://physionet.org/content/ptb-xl-plus/1.0.1/">PTB-XL+</a> (Strodthoff N, et al.; CC BY 4.0) via PhysioNet.</li>
 </ul>
 </div></main>
 <footer class="site"><div class="wrap">
   <span>An educational tool. Not a medical device. Not medical advice.</span>
   <span><a href="about.html#credits">Credits &amp; licences</a> · <a href="privacy.html">Privacy</a></span>
+  <span>© 2026 Miles Babb</span>
 </div></footer>
 </body>
 </html>
