@@ -507,7 +507,7 @@ async function loadSample(name, label) {
 }
 async function handleFile(file) {
   if (!consentOK() && !(await askConsent())) { setStatus('Upload cancelled.'); return; }
-  S.sampleName = null;
+  S.sampleName = null; traceNetReady();
   setStatus('Reading ' + file.name + ' …');
   let canvas;
   try {
@@ -537,6 +537,21 @@ async function renderPdf(file) {
   return c;
 }
 
+// ---- learned trace finder: loaded on first use; masks cached per prepared image and scale
+let tnPromise = null;
+function traceNetReady() {
+  if (typeof TraceNet === 'undefined') return Promise.resolve(false);
+  if (!tnPromise) tnPromise = TraceNet.load(new URL('model/', document.baseURI).href).then(() => true).catch(e => { console.warn('TraceNet unavailable', e); return false; });
+  return tnPromise;
+}
+const tnCache = new Map();
+function netMaskCached(img, pxPerMm) {
+  const d = img.data, n = d.length; let h = 0; for (let i = 0; i < n; i += 4093) h = (h * 31 + d[i]) | 0;
+  const key = img.width + 'x' + img.height + '@' + pxPerMm.toFixed(2) + '#' + h;
+  if (!tnCache.has(key)) { if (tnCache.size > 4) tnCache.clear(); tnCache.set(key, TraceNet.maskFor(img, pxPerMm)); }
+  return tnCache.get(key);
+}
+
 async function analyseImage(opts) {
   const c = S.img; if (!c) return;
   const ctx = c.getContext('2d'); const im = ctx.getImageData(0, 0, c.width, c.height);
@@ -544,11 +559,21 @@ async function analyseImage(opts) {
   const lay = $('#sel-layout').value; if (lay !== 'auto') o.layout = lay;
   o.speed = parseFloat($('#sel-speed').value) || 25; 
   if (S.rowOverride) o.rows = S.rowOverride;
-  let D;
+  let D, m;
   try { D = DG.digitize(im, o); } catch (err) { setStatus('Digitisation failed: ' + err.message, true); return; }
+  m = DG.measure(D);
+  // second reading with the learned trace finder (TraceNet); it wins when the two readings disagree on the beat count
+  const net = S.sampleName ? false : await traceNetReady();   // bundled samples are clean; uploads get the second look
+  if (net) {
+    setStatus('Checking the trace with the neural trace finder…'); await new Promise(r => setTimeout(r, 30));
+    try {
+      const D2 = DG.digitize(im, Object.assign({}, o, { traceMask: netMaskCached }));
+      if (D2.traceSource === 'net') { const m2 = DG.measure(D2);
+        if (m2.ok && (!m.ok || Math.abs(m2.nBeats - m.nBeats) > 1)) { D = D2; m = m2; } }
+    } catch (e) { console.warn('TraceNet reading failed', e); }
+  }
   S.dig = D; S.pList = null;
   $('#sel-layout').dataset.auto = D.layout;
-  const m = DG.measure(D);
   if (!m.ok) { setStatus('Could not find usable lead traces — adjust layout / rows (drag the blue row lines) and re-analyse.', true); drawOverlay(); return; }
   S.meas = m;
   // recording duration from the widest row

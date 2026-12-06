@@ -291,7 +291,7 @@
     const vMax = Math.round(Hh * 0.3), hMax = Math.round(W * 0.45);
     for (let x = 0; x < W; x++) { let y = 0; while (y < Hh) { if (!trace[y * W + x]) { y++; continue; } let e = y; while (e < Hh && (trace[e * W + x] || (e + 1 < Hh && trace[(e + 1) * W + x]))) e++; if (e - y > vMax) for (let q = y; q < e; q++) trace[q * W + x] = 0; y = e + 1; } }
     for (let y = 0; y < Hh; y++) { let x = 0; const r = y * W; while (x < W) { if (!trace[r + x]) { x++; continue; } let e = x; while (e < W && (trace[r + e] || (e + 1 < W && trace[r + e + 1]))) e++; if (e - x > hMax) for (let q = x; q < e; q++) trace[r + q] = 0; x = e + 1; } }
-    return { W, H: Hh, trace, grid, thr, paper };
+    return { W, H: Hh, trace, grid, thr, paper, D, t1 };
   }
 
   function period(profile, minP, maxP) {
@@ -539,6 +539,19 @@
     return o;
   }
 
+  // merge the learned mask with the contrast mask: keep contrast ink the network agrees with (near a predicted stroke),
+  // and add faint pixels the network is sure about that are at least somewhat darker than the local paper
+  function combineNet(M, net, pxPerMm, mode) {
+    const { W, H, trace, D } = M, n = W * H, out = new Uint8Array(n);
+    if (mode === 'N') return net;
+    const r = Math.max(1, Math.round(pxPerMm * 0.25)), near = new Uint8Array(n), tmp = new Uint8Array(n);
+    for (let y = 0; y < H; y++) { const o = y * W; let last = -1e9; for (let x = 0; x < W; x++) { if (net[o + x]) last = x; if (x - last <= r) tmp[o + x] = 1; } last = 1e9; for (let x = W - 1; x >= 0; x--) { if (net[o + x]) last = x; if (last - x <= r) tmp[o + x] = 1; } }
+    for (let x = 0; x < W; x++) { let last = -1e9; for (let y = 0; y < H; y++) { if (tmp[y * W + x]) last = y; if (y - last <= r) near[y * W + x] = 1; } last = 1e9; for (let y = H - 1; y >= 0; y--) { if (tmp[y * W + x]) last = y; if (last - y <= r) near[y * W + x] = 1; } }
+    const lo = Math.max(14, Math.round(M.t1 * 0.8));
+    for (let i = 0; i < n; i++) out[i] = (trace[i] && near[i]) || (mode === 'B' && net[i] && D[i] >= lo) ? 1 : 0;
+    return out;
+  }
+
   function digitize(input, opt) {
     opt = opt || {};
     const prep = opt.prepared ? { img: input, info: {} } : prepare(input, opt);
@@ -554,6 +567,11 @@
       let best = null;
       for (const c of cands) { const mm = span / c.p; if (mm > 200 && mm < 300 && c.p >= 2.5) { const err = Math.abs(mm - 250); if (!best || err < best.err) best = { p: c.p, err }; } }
       if (best) { pxPerMm = best.p; calNote = 'grid'; } else { pxPerMm = pxFromSpan; calNote = 'trace-span'; }
+    }
+    // optional learned trace mask (TraceNet): replaces the contrast-threshold ink mask once the scale is known
+    let traceSource = 'contrast';
+    if (typeof opt.traceMask === 'function') {
+      try { const tm = opt.traceMask(img, pxPerMm); if (tm && tm.length === M.W * M.H) { M.trace = combineNet(M, tm, pxPerMm, opt.netMode || 'B'); traceSource = 'net'; } } catch (e) { traceSource = 'contrast (net failed)'; }
     }
     let rowsInfo = findRows(M, pxPerMm);
     let pulses = findPulses(M, pxPerMm, fr.x0, fr.x1);
@@ -659,7 +677,7 @@
       debug.traces.push({ x0: xs, y: Array.from(tr), r });
       if (totalSec) debug.totalSec = totalSec;
     }
-    return { M: { W: M.W, H: M.H, thr: M.thr, paper: M.paper }, img, prep: prep.info, pxPerMm, calNote, grid: gs, layout: layoutName, segs, fs, debug, pulses, ticks, gainMm: gain, speed, rows };
+    return { M: { W: M.W, H: M.H, thr: M.thr, paper: M.paper }, img, prep: prep.info, traceSource, pxPerMm, calNote, grid: gs, layout: layoutName, segs, fs, debug, pulses, ticks, gainMm: gain, speed, rows };
   }
 
   // ======================================================================= beats
