@@ -80,7 +80,7 @@ function initGL() {
     const n = cross(e1, e2); for (const v of [a, b, c]) { Nn[3*v] += n[0]; Nn[3*v+1] += n[1]; Nn[3*v+2] += n[2]; }
   }
   for (let i = 0; i < nv; i++) { const l = Math.hypot(Nn[3*i], Nn[3*i+1], Nn[3*i+2]) || 1; Nn[3*i] /= l; Nn[3*i+1] /= l; Nn[3*i+2] /= l; }
-  G.nv = nv; G.P = P; G.F = F;
+  G.nv = nv; G.P = P; G.F = F; G.Nrm = Nn;
   G.mesh = { p: buf(P), n: buf(Nn), c: buf(new Float32Array(nv * 3)), i: buf(new Uint16Array(F), gl.ELEMENT_ARRAY_BUFFER), n_i: F.length };
   G.colM = new Float32Array(nv * 3);
   // centre
@@ -549,7 +549,7 @@ function updateFlutterRing(t) {
   const n = F.ring.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), sz = new Float32Array(n);
   F.ring.forEach((q, k) => { p[3*k] = q[0]; p[3*k+1] = q[1]; p[3*k+2] = q[2];
     const age = ((t * 1000 - F.ringT[k]) % F.cl + F.cl) % F.cl, f = Math.exp(-age / (F.cl * 0.2));
-    c[3*k] = 0.3 + 0.7 * f; c[3*k+1] = 0.5 + 0.5 * f; c[3*k+2] = 1; sz[k] = 1.2 + 2.6 * f; });
+    c[3*k] = 0.3 + 0.7 * f; c[3*k+1] = 0.5 + 0.5 * f; c[3*k+2] = 1; sz[k] = 0.6 + 1.3 * f; });
   if (!G.flr) G.flr = { p: buf(p), c: buf(c), s: buf(sz), n };
   else { for (const [b, d] of [[G.flr.p, p], [G.flr.c, c], [G.flr.s, sz]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); } G.flr.n = n; }
 }
@@ -656,6 +656,12 @@ function afColor(i, t, out, o) {
     const c = hsv(Math.min(1, ph / 220) * 0.75, 0.85, 0.95); out[o] = c[0]; out[o+1] = c[1]; out[o+2] = c[2]; return; }
   stateColor(ph, 0, Math.max(40, F.erp[i] * 0.3), true, out, o);
 }
+// nearest point on the heart surface mesh, nudged 0.6 mm outward so it is not hidden by the wall
+function snapToSurface(q) {
+  const P = G.P, Nn = G.Nrm; let best = 0, bd = Infinity;
+  for (let v = 0; v < G.nv; v++) { const d = (P[3*v] - q[0]) ** 2 + (P[3*v+1] - q[1]) ** 2 + (P[3*v+2] - q[2]) ** 2; if (d < bd) { bd = d; best = v; } }
+  return [P[3*best] + Nn[3*best] * 0.6, P[3*best+1] + Nn[3*best+1] * 0.6, P[3*best+2] + Nn[3*best+2] * 0.6];
+}
 // PV ostia overlay: small oblong rings (SI > AP, Kato 2003) that brighten when the vein fires
 function updatePVRings(t) {
   const F = S.afMap; if (!F) { if (G.pvr) G.pvr.n = 0; return; }
@@ -665,12 +671,12 @@ function updatePVRings(t) {
       let up = [0, 1, 0]; const d = up[0] * nn[0] + up[1] * nn[1] + up[2] * nn[2]; up = up.map((v, k) => v - d * nn[k]); const lu = Math.hypot(...up); up = up.map(v => v / lu);
       const ap = [nn[1] * up[2] - nn[2] * up[1], nn[2] * up[0] - nn[0] * up[2], nn[0] * up[1] - nn[1] * up[0]];
       for (let k = 0; k < 18; k++) { const a = k / 18 * 2 * Math.PI, si_ = 8.5 * Math.sin(a), ap_ = 6.5 * Math.cos(a);
-        pts.push([st.c[0] + up[0] * si_ + ap[0] * ap_ + nn[0] * 4, st.c[1] + up[1] * si_ + ap[1] * ap_ + nn[1] * 4, st.c[2] + up[2] * si_ + ap[2] * ap_ + nn[2] * 4]); who.push(si); } });
+        pts.push(snapToSurface([st.c[0] + up[0] * si_ + ap[0] * ap_, st.c[1] + up[1] * si_ + ap[1] * ap_, st.c[2] + up[2] * si_ + ap[2] * ap_])); who.push(si); } });
     F.ring = pts; F.ringWho = who; }
   const n = F.ring.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), sz = new Float32Array(n), tm = t * 1000;
   const glow = F.sites.map((_, si) => { const tl = lastBefore(F.fired[si], tm); return Math.exp(-(tm - tl) / 60); });
   F.ring.forEach((q, k) => { const f = glow[F.ringWho[k]]; p[3*k] = q[0]; p[3*k+1] = q[1]; p[3*k+2] = q[2];
-    c[3*k] = 0.5 + 0.5 * f; c[3*k+1] = 0.7 + 0.3 * f; c[3*k+2] = 0.95; sz[k] = 2.0 + 1.6 * f; });
+    c[3*k] = 0.5 + 0.5 * f; c[3*k+1] = 0.7 + 0.3 * f; c[3*k+2] = 0.95; sz[k] = 1.0 + 0.8 * f; });
   if (!G.pvr) G.pvr = { p: buf(p), c: buf(c), s: buf(sz), n };
   else { for (const [b, d] of [[G.pvr.p, p], [G.pvr.c, c], [G.pvr.s, sz]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); } G.pvr.n = n; }
 }
