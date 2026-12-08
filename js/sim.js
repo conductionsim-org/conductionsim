@@ -22,6 +22,21 @@ async function loadAssets() {
   return A;
 }
 
+// Laplacian smoothing of a polyline graph (edge list as flat pairs); nodes of degree 1 stay put, branch points move
+// gently. Returns new positions; used only for drawing.
+function smoothPolyGraph(pos, E, n, iters) {
+  const nb = Array.from({ length: n }, () => []);
+  for (let k = 0; k < E.length; k += 2) { const a = E[k], b = E[k + 1]; if (a == null || b == null || a === b) continue; nb[a].push(b); nb[b].push(a); }
+  let P = Float32Array.from(pos.subarray ? pos.subarray(0, n * 3) : pos.slice(0, n * 3));
+  for (let it = 0; it < iters; it++) {
+    const Q = Float32Array.from(P);
+    for (let i = 0; i < n; i++) { const l = nb[i]; if (l.length < 2) continue; const w = l.length === 2 ? 0.5 : 0.2;
+      let x = 0, y = 0, z = 0; for (const j of l) { x += P[3*j]; y += P[3*j+1]; z += P[3*j+2]; }
+      Q[3*i] += w * (x / l.length - P[3*i]); Q[3*i+1] += w * (y / l.length - P[3*i+1]); Q[3*i+2] += w * (z / l.length - P[3*i+2]); }
+    P = Q;
+  }
+  return P;
+}
 // ---------------------------------------------------------------- math
 const M4 = {
   persp(f, a, n, fr) { const t = 1 / Math.tan(f / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (fr + n) / (n - fr), -1, 0, 0, 2 * fr * n / (n - fr), 0]; },
@@ -87,7 +102,14 @@ function initGL() {
   let c = [0, 0, 0]; for (let i = 0; i < nv; i++) { c[0] += P[3*i]; c[1] += P[3*i+1]; c[2] += P[3*i+2]; }
   G.center = c.map(v => v / nv);
   // conduction system: edges as dense point sprites (thick, round) + Purkinje dots
-  const H = S.H, cp = H.cpos, E = A.cs_e, Cc = A.cs_c;
+  const H = S.H, E = A.cs_e, Cc = A.cs_c;
+  // display-only smoothing: the paths were traced on the voxel grid and turn in right-angle steps
+  const cp = smoothPolyGraph(H.cpos, E, H.cpos.length / 3, 10);
+  const fastIds = [...new Set(Array.from(A.fast).filter((_, k) => k % 3 !== 2))], fIdx = new Map(fastIds.map((v, k) => [v, k]));
+  const fP = new Float32Array(fastIds.length * 3); fastIds.forEach((v, k) => { fP[3*k] = H.pos[3*v]; fP[3*k+1] = H.pos[3*v+1]; fP[3*k+2] = H.pos[3*v+2]; });
+  const fE = []; for (let k = 0; k < A.fast.length; k += 3) fE.push(fIdx.get(A.fast[k]), fIdx.get(A.fast[k + 1]));
+  const fS = smoothPolyGraph(fP, fE, fastIds.length, 10);
+  const fpos = i => { const k = fIdx.get(i); return [fS[3*k], fS[3*k+1], fS[3*k+2]]; };
   const pts = [], node = [], size = [], cls = [];
   for (let k = 0; k < E.length; k += 2) {
     const a = E[k], b = E[k + 1], cl = Cc[k / 2];
@@ -97,7 +119,9 @@ function initGL() {
     for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0]+(pb[0]-pa[0])*f, pa[1]+(pb[1]-pa[1])*f, pa[2]+(pb[2]-pa[2])*f); node.push(f < 0.5 ? a : b); size.push(cl >= 8 && cl !== 10 ? 1.1 : (cl === 1 ? 3.2 : 2.3)); cls.push(cl); }
   }
   // fast atrial pathways and nodes (SA)
-  for (let k = 0; k < A.fast.length; k += 3) { const a = A.fast[k], b = A.fast[k + 1]; for (let q = 0; q < 2; q++) { const i = q ? b : a; pts.push(H.pos[3*i], H.pos[3*i+1], H.pos[3*i+2]); node.push(-1 - i); size.push(1.8); cls.push(A.fast[k + 2] === 1 ? 20 : 21); } }
+  for (let k = 0; k < A.fast.length; k += 3) { const a = A.fast[k], b = A.fast[k + 1], pa = fpos(a), pb = fpos(b);
+    const L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]), n = Math.max(1, Math.round(L / 1.6));
+    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f, pa[2] + (pb[2] - pa[2]) * f); node.push(-1 - (f < 0.5 ? a : b)); size.push(1.8); cls.push(A.fast[k + 2] === 1 ? 20 : 21); } }
   pts.push(H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]); node.push(-1 - A.sa); size.push(5.5); cls.push(22);
   const nP = node.length, ord = [...Array(nP).keys()].sort((a, b) => ((cls[a] === 8 || cls[a] === 9) ? 1 : 0) - ((cls[b] === 8 || cls[b] === 9) ? 1 : 0));
   const P2 = new Float32Array(nP * 3), S2 = new Float32Array(nP), N2 = [], C2 = [];
