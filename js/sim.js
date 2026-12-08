@@ -516,9 +516,17 @@ function flutterMap() {
     if (pk >= k) pk = known[known.length - 1]; if (nk <= k) nk = known[0];
     const span = ((nk - pk) + NA) % NA || NA, f = (((k - pk) + NA) % NA) / span; rad[k] = rad[pk] * (1 - f) + rad[nk] * f; }
   hgt.sort((x, y) => x - y); const h0 = hgt[hgt.length >> 1] || 0;
-  const pts = [], ptsT = [];
-  for (let k = 0; k < NA; k++) { const a = -Math.PI + k * 2 * Math.PI / NA, R = rad[k] || 15, ca = Math.cos(a) * R, sa = Math.sin(a) * R;
-    pts.push([C[0] + r0[0] * ca + r1[0] * sa + n[0] * h0, C[1] + r0[1] * ca + r1[1] * sa + n[1] * h0, C[2] + r0[2] * ca + r1[2] * sa + n[2] * h0]); ptsT.push(tAt(a)); }
+  // smooth the radius profile around the circle (no kinks), then place dots evenly by arc length
+  let rs = rad.map(r => r || 15);
+  for (let pass = 0; pass < 3; pass++) rs = rs.map((_, k) => { let sm = 0; for (let d = -4; d <= 4; d++) sm += rs[(k + d + NA) % NA]; return sm / 9; });
+  const radAt = a => { const f = ((a + Math.PI) / (2 * Math.PI) * NA % NA + NA) % NA, k = Math.floor(f), u = f - k; return rs[k] * (1 - u) + rs[(k + 1) % NA] * u; };
+  const pAt = a => { const R = radAt(a), ca = Math.cos(a) * R, sa = Math.sin(a) * R;
+    return [C[0] + r0[0] * ca + r1[0] * sa + n[0] * h0, C[1] + r0[1] * ca + r1[1] * sa + n[1] * h0, C[2] + r0[2] * ca + r1[2] * sa + n[2] * h0]; };
+  const ND = 720, angs = [], arc = [0]; let prev = pAt(-Math.PI);
+  for (let k = 0; k <= ND; k++) { const a = -Math.PI + k * 2 * Math.PI / ND, q = pAt(a); angs.push(a); if (k) arc.push(arc[k - 1] + Math.hypot(q[0] - prev[0], q[1] - prev[1], q[2] - prev[2])); prev = q; }
+  const total = arc[ND], NP = 110, pts = [], ptsT = [];
+  for (let m = 0, k = 0; m < NP; m++) { const target = m * total / NP; while (k < ND && arc[k + 1] < target) k++;
+    const u = (target - arc[k]) / Math.max(1e-9, arc[k + 1] - arc[k]), a = angs[k] + u * (angs[k + 1] - angs[k]); pts.push(pAt(a)); ptsT.push(tAt(a)); }
   const cti = []; for (const i of ring) if (Math.abs(dAng(ang([P[3*i] - C[0], P[3*i+1] - C[1], P[3*i+2] - C[2]]), phCTI)) < 0.35) cti.push(i);
   S.flMap = { cl, off, ring: pts, ringT: ptsT, ringAll: ring, ctiPos: cen(cti), annPos: C, n, r0, r1 }; return off;
 }
