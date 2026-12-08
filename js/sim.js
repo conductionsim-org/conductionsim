@@ -680,11 +680,26 @@ function afColor(i, t, out, o) {
     const c = hsv(Math.min(1, ph / 220) * 0.75, 0.85, 0.95); out[o] = c[0]; out[o+1] = c[1]; out[o+2] = c[2]; return; }
   stateColor(ph, 0, Math.max(40, F.erp[i] * 0.3), true, out, o);
 }
-// nearest point on the heart surface mesh, nudged 0.6 mm outward so it is not hidden by the wall
-function snapToSurface(q) {
-  const P = G.P, Nn = G.Nrm; let best = 0, bd = Infinity;
-  for (let v = 0; v < G.nv; v++) { const d = (P[3*v] - q[0]) ** 2 + (P[3*v+1] - q[1]) ** 2 + (P[3*v+2] - q[2]) ** 2; if (d < bd) { bd = d; best = v; } }
-  return [P[3*best] + Nn[3*best] * 0.6, P[3*best+1] + Nn[3*best+1] * 0.6, P[3*best+2] + Nn[3*best+2] * 0.6];
+// triangles of the surface mesh with a vertex within r mm of c
+function trianglesNear(c, r) {
+  const P = G.P, F = G.F, out = [], r2 = r * r;
+  for (let f = 0; f < F.length; f += 3) for (let k = 0; k < 3; k++) { const v = F[f + k];
+    if ((P[3*v] - c[0]) ** 2 + (P[3*v+1] - c[1]) ** 2 + (P[3*v+2] - c[2]) ** 2 < r2) { out.push(f); break; } }
+  return out;
+}
+// cast a ray through q along direction d (both ways) and return the hit on the surface closest to q, nudged 0.5 mm along d
+function projectOnSurface(q, d, tris) {
+  const P = G.P, F = G.F; let bestT = Infinity, hit = null;
+  for (const f of tris) {
+    const a = F[f], b = F[f + 1], c = F[f + 2];
+    const e1 = [P[3*b] - P[3*a], P[3*b+1] - P[3*a+1], P[3*b+2] - P[3*a+2]], e2 = [P[3*c] - P[3*a], P[3*c+1] - P[3*a+1], P[3*c+2] - P[3*a+2]];
+    const h = cross(d, e2), det = dot(e1, h); if (Math.abs(det) < 1e-9) continue;
+    const sv = [q[0] - P[3*a], q[1] - P[3*a+1], q[2] - P[3*a+2]], u = dot(sv, h) / det; if (u < 0 || u > 1) continue;
+    const qv = cross(sv, e1), v = dot(d, qv) / det; if (v < 0 || u + v > 1) continue;
+    const t = dot(e2, qv) / det; if (Math.abs(t) < Math.abs(bestT)) { bestT = t; hit = t; }
+  }
+  if (hit === null) return q;
+  return [q[0] + d[0] * (hit + 0.5), q[1] + d[1] * (hit + 0.5), q[2] + d[2] * (hit + 0.5)];
 }
 // PV ostia overlay: small oblong rings (SI > AP, Kato 2003) that brighten when the vein fires
 function updatePVRings(t) {
@@ -694,8 +709,10 @@ function updatePVRings(t) {
     F.sites.forEach((st, si) => { let nn = [st.c[0] - laC[0], st.c[1] - laC[1], st.c[2] - laC[2]]; const l = Math.hypot(...nn); nn = nn.map(v => v / l);
       let up = [0, 1, 0]; const d = up[0] * nn[0] + up[1] * nn[1] + up[2] * nn[2]; up = up.map((v, k) => v - d * nn[k]); const lu = Math.hypot(...up); up = up.map(v => v / lu);
       const ap = [nn[1] * up[2] - nn[2] * up[1], nn[2] * up[0] - nn[0] * up[2], nn[0] * up[1] - nn[1] * up[0]];
-      for (let k = 0; k < 18; k++) { const a = k / 18 * 2 * Math.PI, si_ = 8.5 * Math.sin(a), ap_ = 6.5 * Math.cos(a);
-        pts.push(snapToSurface([st.c[0] + up[0] * si_ + ap[0] * ap_, st.c[1] + up[1] * si_ + ap[1] * ap_, st.c[2] + up[2] * si_ + ap[2] * ap_])); who.push(si); } });
+      const tris = trianglesNear(st.c, 22);
+      for (let k = 0; k < 36; k++) { const a = k / 36 * 2 * Math.PI, si_ = 6.0 * Math.sin(a), ap_ = 4.8 * Math.cos(a);
+        const q = [st.c[0] + up[0] * si_ + ap[0] * ap_, st.c[1] + up[1] * si_ + ap[1] * ap_, st.c[2] + up[2] * si_ + ap[2] * ap_];
+        pts.push(projectOnSurface(q, nn, tris)); who.push(si); } });
     F.ring = pts; F.ringWho = who; }
   const n = F.ring.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), sz = new Float32Array(n), tm = t * 1000;
   const glow = F.sites.map((_, si) => { const tl = lastBefore(F.fired[si], tm); return Math.exp(-(tm - tl) / 60); });
