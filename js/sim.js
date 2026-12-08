@@ -516,7 +516,7 @@ function updateFlutterRing(t) {
   const n = F.ring.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), sz = new Float32Array(n);
   F.ring.forEach((q, k) => { p[3*k] = q[0]; p[3*k+1] = q[1]; p[3*k+2] = q[2];
     const age = ((t * 1000 - F.ringT[k]) % F.cl + F.cl) % F.cl, f = Math.exp(-age / (F.cl * 0.2));
-    c[3*k] = 0.3 + 0.7 * f; c[3*k+1] = 0.5 + 0.5 * f; c[3*k+2] = 1; sz[k] = 2.5 + 7.5 * f; });
+    c[3*k] = 0.3 + 0.7 * f; c[3*k+1] = 0.5 + 0.5 * f; c[3*k+2] = 1; sz[k] = 1.2 + 2.6 * f; });
   if (!G.flr) G.flr = { p: buf(p), c: buf(c), s: buf(sz), n };
   else { for (const [b, d] of [[G.flr.p, p], [G.flr.c, c], [G.flr.s, sz]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); } G.flr.n = n; }
 }
