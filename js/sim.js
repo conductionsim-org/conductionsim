@@ -115,7 +115,8 @@ function initGL() {
   const mid = arr => arr[Math.floor(arr.length * 0.5)];
   G.labels = [['SA node', [H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]]], ['AV node', [cp[0], cp[1], cp[2]]], ['His bundle', lab[2][1] || mid(lab[2])], ['Left bundle', lab[4][lab[4].length - 1]],
     ['Left anterior fascicle', lab[5][lab[5].length - 1]], ['Left posterior fascicle', lab[6][lab[6].length - 1]], ['Right bundle', mid(lab[3])], ['Moderator band', mid(lab[10])],
-    ['Tricuspid annulus (flutter circuit)', 'flAnn'], ['Cavotricuspid isthmus', 'flCTI']];
+    ['Tricuspid annulus (flutter circuit)', 'flAnn'], ['Cavotricuspid isthmus', 'flCTI'],
+    ['LSPV', 'pv0'], ['LIPV', 'pv1'], ['RSPV', 'pv2'], ['RIPV', 'pv3']];
   const box = $('#labels'); box.innerHTML = '';
   G.labelEls = G.labels.map(([t]) => { const d = document.createElement('div'); d.className = 'lab'; d.textContent = t; box.appendChild(d); return d; });
   G.cam = { yaw: 0.25, pitch: 0.12, dist: 265, target: G.center.slice() };
@@ -184,17 +185,13 @@ function updateColors(t) {
   const at = sim.at, rt = sim.rt, atA = sim.atAtr;
   const tmp = [0, 0, 0];
   const af = S.scen && S.scen.rhythm === 'af';
+  if (af) { afMap(); if (S.showCS) updatePVRings(t); else if (G.pvr) G.pvr.n = 0; } else if (G.pvr) G.pvr.n = 0;
   const fl = S.timeline && S.timeline.flutter ? flutterMap() : null, flCL = fl ? S.timeline.flutter.cl : 0;
   if (fl && S.showCS) updateFlutterRing(t); else if (G.flr) G.flr.n = 0;
   const nodeCol = (i, out, o) => {
     const atrial = A.typ[i] >= 4;
     if (atrial && fl) { flutterColor(t, fl[i], flCL, out, o); return; }
-    if (atrial && af) { // fibrillatory: chaotic multiple wavelets
-      const ph = (t * (6.5 + 2 * Math.sin(i * 0.37)) + Math.sin(i * 12.9898) * 43758.5453 % 1 + 4) % 1;
-      const ph2 = (H.pos[3*i] * 0.05 + H.pos[3*i+1] * 0.04 + t * 7.3 + Math.sin(i) * 0.3) % 1;
-      const v = (ph < 0.18 || Math.abs(ph2 - 0.5) < 0.07) ? 1 : 0;
-      out[o] = v ? 1 : REST_A[0]; out[o+1] = v ? 0.7 : REST_A[1]; out[o+2] = v ? 0.3 : REST_A[2]; return;
-    }
+    if (atrial && af) { afColor(i, t, out, o); return; }
     if (atrial && atA) stateColor(ta, atA[i], atA[i] + 150, true, out, o);
     else stateColor(atrial ? ta : tv, at[i], rt[i], atrial, out, o);
   };
@@ -258,7 +255,6 @@ function draw() {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.slabBuf); gl.drawElements(gl.POINTS, G.slabIdx.length, gl.UNSIGNED_SHORT, 0);
     gl.uniform1f(gl.getUniformLocation(progPts, 'round'), 1);
   }
-  if (G.flr && G.flr.n) { attr(progPts, 'p', G.flr.p, 3); attr(progPts, 'c', G.flr.c, 3); attr(progPts, 's', G.flr.s, 1); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.POINTS, 0, G.flr.n); gl.enable(gl.DEPTH_TEST); }
   if (G.mark.n) { attr(progPts, 'p', G.mark.p, 3); attr(progPts, 'c', G.mark.c, 3); attr(progPts, 's', G.mark.s, 1); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.POINTS, 0, G.mark.n); gl.enable(gl.DEPTH_TEST); }
   // heart surface
   gl.useProgram(progMesh);
@@ -274,11 +270,23 @@ function draw() {
   else { gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); }
   gl.drawElements(gl.TRIANGLES, G.mesh.n_i, gl.UNSIGNED_SHORT, 0);
   gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+  // circuit / trigger overlays drawn over the heart surface: flutter ring always visible, PV ostia rings only where facing
+  if ((G.flr && G.flr.n) || (G.pvr && G.pvr.n)) {
+    gl.useProgram(progPts);
+    gl.uniformMatrix4fv(gl.getUniformLocation(progPts, 'mvp'), false, C.MVP);
+    gl.uniform1f(gl.getUniformLocation(progPts, 'scale'), C.h * C.dpr * 0.8 / 0.62);
+    gl.uniform1f(gl.getUniformLocation(progPts, 'round'), 1);
+    if (G.flr && G.flr.n) { attr(progPts, 'p', G.flr.p, 3); attr(progPts, 'c', G.flr.c, 3); attr(progPts, 's', G.flr.s, 1); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.POINTS, 0, G.flr.n); gl.enable(gl.DEPTH_TEST); }
+    if (G.pvr && G.pvr.n) { attr(progPts, 'p', G.pvr.p, 3); attr(progPts, 'c', G.pvr.c, 3); attr(progPts, 's', G.pvr.s, 1); gl.drawArrays(gl.POINTS, 0, G.pvr.n); }
+  }
   // labels
   const show = S.labels && S.showCS;
   const flOn = !!(S.timeline && S.timeline.flutter && S.flMap);
   G.labels.forEach(([t, p], k) => {
-    if (typeof p === 'string') p = flOn ? (p === 'flAnn' ? S.flMap.annPos : S.flMap.ctiPos) : null;
+    if (typeof p === 'string') {
+      if (p.startsWith('pv')) { const F = S.scen && S.scen.rhythm === 'af' && S.afMap; p = F ? F.sites[+p[2]].c : null; }
+      else p = flOn ? (p === 'flAnn' ? S.flMap.annPos : S.flMap.ctiPos) : null;
+    }
     const el = G.labelEls[k]; if (!show || !p) { el.style.display = 'none'; return; }
     const m = C.MVP; const x = m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], y = m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], w = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
     el.style.display = 'block'; el.style.left = ((x / w * 0.5 + 0.5) * C.w) + 'px'; el.style.top = ((-y / w * 0.5 + 0.5) * C.h) + 'px';
@@ -392,7 +400,7 @@ function runScenario(sc, opt) {
   if (['af', 'afl'].includes(S.scen.rhythm)) { // no organised P wave in the model ECG
     for (const k of LEADS) { const L = S.sim.ecg.leads[k]; for (let b = 0; b < S.sim.vmin - 5; b++) L[b] = 0.03 * Math.sin(b * 0.045 + k.length) * Math.sin(b * 0.017); }
   }
-  S.flMap = null;
+  S.flMap = null; S.afMap = null;
   if (!opt.keepTimeline || !S.timeline) buildTimeline();
   else if (!S.rec) buildTimeline();
   S.simMs = performance.now() - t0;
@@ -545,6 +553,128 @@ function updateFlutterRing(t) {
   if (!G.flr) G.flr = { p: buf(p), c: buf(c), s: buf(sz), n };
   else { for (const [b, d] of [[G.flr.p, p], [G.flr.c, c], [G.flr.s, sz]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); } G.flr.n = n; }
 }
+// ---------------------------------------------------------------- atrial fibrillation
+// Pulmonary-vein-driven AF. Rapid repetitive firing from the myocardial sleeves of the pulmonary veins
+// (90–96% of paroxysms, about half from the left superior PV; Cronin 2004) propagates as fibrillatory
+// conduction through remodelled atria: slow, patchy conduction at the venoatrial junctions where sleeve fibres
+// change orientation abruptly (Calkins/Ho, ch. 1), short and heterogeneous refractoriness (shortest in the PV
+// sleeves and posterior LA, longer in the RA), and scattered fibrotic patches in the posterior wall.
+// Ostium positions were located on the mesh and checked against MRI/CT data: RSPV–LSPV 54 mm, RIPV–LIPV
+// 55 mm, superior–inferior on each side 9–13 mm apart (Kato 2003). Event-driven simulation on the atrial voxel graph.
+const PV_SITES = [   // model-mm (×K for engine mm): stub centre on the LA surface; rate = mean firing cycle (ms); duty = share of time active
+  { name: 'LSPV', p: [28.6, 7.5, -21.7], cl: 125, duty: 0.75, w: 0.5 },
+  { name: 'LIPV', p: [30.3, -1.5, -21.3], cl: 185, duty: 0.35, w: 0.15 },
+  { name: 'RSPV', p: [-5.2, 5.1, -33.4], cl: 145, duty: 0.5, w: 0.25 },
+  { name: 'RIPV', p: [-4.4, -6.0, -32.2], cl: 200, duty: 0.3, w: 0.1 }
+];
+function afSimulate(durMs, o) {
+  o = Object.assign({ duty: 0.85, jit: 0.8, clS: 1, eN: 30, cN: 0.4, sm: 3, rMin: 0.82, rTau: 70, slowA: 0.9, slowTau: 35, la: 150, ra: 185, fib: 0.35, seed: 20031 }, o || {});
+  const H = S.H, A = H.A, N = H.N, P = H.pos, K = HE.K, rng = mulberry(o.seed);
+  const isA = i => i < N && A.typ[i] >= 4;
+  const atr = []; for (let i = 0; i < N; i++) if (isA(i)) atr.push(i);
+  // PV ostia: atrial nodes near each stub; antral zone = within 14 mm
+  const sites = PV_SITES.map(sv => {
+    const q = sv.p.map(v => v * K); let best = -1, bd = Infinity;
+    for (const i of atr) { const d = (P[3*i] - q[0]) ** 2 + (P[3*i+1] - q[1]) ** 2 + (P[3*i+2] - q[2]) ** 2; if (d < bd && A.typ[i] === 5) { bd = d; best = i; } }
+    const c = [P[3*best], P[3*best+1], P[3*best+2]], src = [], antrum = [];
+    for (const i of atr) { const d = Math.hypot(P[3*i] - c[0], P[3*i+1] - c[1], P[3*i+2] - c[2]); if (d < 5) src.push(i); if (d < 14) antrum.push(i); }
+    return Object.assign({}, sv, { node: best, c, src, antrum });
+  });
+  let laC = [0, 0, 0], nla = 0; for (const i of atr) if (A.typ[i] === 5) { laC[0] += P[3*i]; laC[1] += P[3*i+1]; laC[2] += P[3*i+2]; nla++; } laC = laC.map(v => v / nla);
+  const pvDist = new Float32Array(N).fill(1e9);
+  for (const st of sites) for (const i of atr) pvDist[i] = Math.min(pvDist[i], Math.hypot(P[3*i] - st.c[0], P[3*i+1] - st.c[1], P[3*i+2] - st.c[2]));
+  // smooth random field for heterogeneity
+  const field = () => { let f = new Float32Array(N); for (const i of atr) f[i] = rng() * 2 - 1;
+    for (let it = 0; it < o.sm; it++) { const g = new Float32Array(N); for (const i of atr) { let s = f[i], c = 1; for (let e = H.deg[i]; e < H.deg[i + 1]; e++) { const j = H.eto[e]; if (isA(j)) { s += f[j]; c++; } } g[i] = s / c; } f = g; }
+    let m = 0; for (const i of atr) m = Math.max(m, Math.abs(f[i])); for (const i of atr) f[i] /= m || 1; return f; };
+  const fE = field(), fC = field(), fF = field();
+  const erp = new Float32Array(N), cvf = new Float32Array(N).fill(1), dead = new Uint8Array(N);
+  for (const i of atr) {
+    const la = A.typ[i] !== 4, post = la && (P[3*i+2] - laC[2]) < -4;
+    let e = la ? o.la : o.ra;                                   // AF-remodelled ERP: LA shorter than RA
+    if (pvDist[i] < 14) e -= 30 * (1 - pvDist[i] / 14);      // PV sleeves / antra shortest
+    erp[i] = e + o.eN * fE[i];
+    cvf[i] = Math.max(0.3, 1 - o.cN / 2 + o.cN * (fC[i] * 0.5 + 0.5));
+    if (pvDist[i] < 12 && pvDist[i] > 4) cvf[i] *= 0.45;     // slow, anisotropic venoatrial junction
+    if ((post && fF[i] > o.fib) || (la && fF[i] > o.fib + 0.35)) dead[i] = 1;   // patchy fibrosis, mostly posterior LA
+  }
+  const CVc = { [HE.CL.AM]: 0.8, [HE.CL.BB]: 1.5, [HE.CL.CT]: 1.1 };
+  // event-driven propagation with refractoriness and CV restitution
+  const warm = 1500, T = durMs + warm;
+  const curE = Float32Array.from(erp), last = new Float64Array(N).fill(-1e9), pend = new Float64Array(N).fill(Infinity), acts = atr.map(() => []);
+  const slot = new Int32Array(N).fill(-1); atr.forEach((i, k) => { slot[i] = k; });
+  let hs = 0, ht = new Float64Array(1 << 16), hn = new Int32Array(1 << 16);
+  const push = (t, i) => { if (hs >= ht.length) { const t2 = new Float64Array(ht.length * 2), n2 = new Int32Array(ht.length * 2); t2.set(ht); n2.set(hn); ht = t2; hn = n2; }
+    let k = hs++; while (k) { const p = (k - 1) >> 1; if (ht[p] <= t) break; ht[k] = ht[p]; hn[k] = hn[p]; k = p; } ht[k] = t; hn[k] = i; };
+  const pop = () => { const t = ht[0], i = hn[0]; const lt = ht[--hs], li = hn[hs]; let k = 0;
+    for (;;) { let c = 2 * k + 1; if (c >= hs) break; if (c + 1 < hs && ht[c + 1] < ht[c]) c++; if (ht[c] >= lt) break; ht[k] = ht[c]; hn[k] = hn[c]; k = c; }
+    ht[k] = lt; hn[k] = li; return [t, i]; };
+  // PV firing trains: each vein fires in bursts of rapid, jittered activity; the LSPV is the dominant source and
+  // keeps firing whenever the others are quiet, so the fibrillation is sustained throughout the strip
+  const fires = [], activeAt = sites.map(() => []);
+  const duty = st => o.duty != null ? o.duty : st.duty;
+  sites.forEach((st, si) => { let t = rng() * 300, on = si === 0 ? true : rng() < duty(st);
+    while (t < T) { const end = t + 500 + rng() * 2000; activeAt[si].push([t, end, on]); t = end; on = rng() < duty(st); } });
+  const isOn = (si, t) => activeAt[si].some(([a, b, on]) => on && t >= a && t < b);
+  sites.forEach((st, si) => { let t = rng() * st.cl;
+    while (t < T) { const anyOther = sites.some((_, k) => k !== si && isOn(k, t));
+      if (isOn(si, t) || (si === 0 && !anyOther)) fires.push([t, si]);
+      t += st.cl * o.clS * (1 - o.jit / 2 + o.jit * rng()); } });
+  for (const [t, si] of fires) for (const i of sites[si].src) push(t + rng() * 4, i);
+  const fired = sites.map(() => []); for (const [t, si] of fires) if (t >= warm) fired[si].push(t - warm);
+  while (hs) {
+    const [t, i] = pop(); if (t > T) break;
+    if (dead[i] || t - last[i] < curE[i]) continue;
+    const di = t - last[i] - curE[i]; last[i] = t; pend[i] = Infinity;
+    curE[i] = erp[i] * (o.rMin + (1 - o.rMin) * (1 - Math.exp(-Math.max(0, di) / o.rTau)));   // APD/ERP restitution
+    if (t >= warm) acts[slot[i]].push(t - warm);
+    const slow = 1 + o.slowA * Math.exp(-Math.max(0, di) / o.slowTau);   // restitution: early re-excitation conducts slowly
+    for (let e = H.deg[i]; e < H.deg[i + 1]; e++) {
+      const j = H.eto[e]; if (!isA(j) || dead[j]) continue;
+      const v = (CVc[H.ecl[e]] || 0.8) * Math.sqrt(cvf[i] * cvf[j]);
+      const ta = t + H.elen[e] / v * slow;
+      if (ta - last[j] < curE[j]) continue;                   // still refractory on arrival
+      if (ta >= pend[j] && ta < pend[j] + curE[j]) continue;  // an earlier wave will get there first
+      if (ta < pend[j]) pend[j] = ta;
+      push(ta, j);
+    }
+  }
+  const actsBy = new Array(N); atr.forEach((i, k) => { actsBy[i] = Float32Array.from(acts[k]); });
+  return { dur: durMs, acts: actsBy, erp, dead, sites, fired };
+}
+function afMap() {
+  const TL = S.timeline, dur = Math.round((TL ? TL.dur : 10) * 1000);
+  if (S.afMap && S.afMap.dur === dur) return S.afMap;
+  const t0 = performance.now(); S.afMap = afSimulate(dur); S.afMap.ms = performance.now() - t0; return S.afMap;
+}
+function lastBefore(arr, t) { let lo = 0, hi = arr.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (arr[m] <= t) { r = m; lo = m + 1; } else hi = m - 1; } return r < 0 ? -1e9 : arr[r]; }
+function afColor(i, t, out, o) {
+  const F = S.afMap; const tm = t * 1000;
+  if (F.dead[i]) { out[o] = REST_A[0] * 0.7; out[o+1] = REST_A[1] * 0.7; out[o+2] = REST_A[2] * 0.7; return; }
+  const a = F.acts[i]; const tl = a ? lastBefore(a, tm) : -1e9, ph = tm - tl;
+  if (S.mode === 'act') { if (ph > 400) { out[o] = REST_A[0]; out[o+1] = REST_A[1]; out[o+2] = REST_A[2]; return; }
+    const c = hsv(Math.min(1, ph / 220) * 0.75, 0.85, 0.95); out[o] = c[0]; out[o+1] = c[1]; out[o+2] = c[2]; return; }
+  stateColor(ph, 0, Math.max(40, F.erp[i] * 0.3), true, out, o);
+}
+// PV ostia overlay: small oblong rings (SI > AP, Kato 2003) that brighten when the vein fires
+function updatePVRings(t) {
+  const F = S.afMap; if (!F) { if (G.pvr) G.pvr.n = 0; return; }
+  if (!F.ring) { const pts = [], who = [];
+    let laC = [0, 0, 0], n = 0; const H = S.H; for (let i = 0; i < H.N; i++) if (H.A.typ[i] === 5) { laC[0] += H.pos[3*i]; laC[1] += H.pos[3*i+1]; laC[2] += H.pos[3*i+2]; n++; } laC = laC.map(v => v / n);
+    F.sites.forEach((st, si) => { let nn = [st.c[0] - laC[0], st.c[1] - laC[1], st.c[2] - laC[2]]; const l = Math.hypot(...nn); nn = nn.map(v => v / l);
+      let up = [0, 1, 0]; const d = up[0] * nn[0] + up[1] * nn[1] + up[2] * nn[2]; up = up.map((v, k) => v - d * nn[k]); const lu = Math.hypot(...up); up = up.map(v => v / lu);
+      const ap = [nn[1] * up[2] - nn[2] * up[1], nn[2] * up[0] - nn[0] * up[2], nn[0] * up[1] - nn[1] * up[0]];
+      for (let k = 0; k < 18; k++) { const a = k / 18 * 2 * Math.PI, si_ = 8.5 * Math.sin(a), ap_ = 6.5 * Math.cos(a);
+        pts.push([st.c[0] + up[0] * si_ + ap[0] * ap_ + nn[0] * 4, st.c[1] + up[1] * si_ + ap[1] * ap_ + nn[1] * 4, st.c[2] + up[2] * si_ + ap[2] * ap_ + nn[2] * 4]); who.push(si); } });
+    F.ring = pts; F.ringWho = who; }
+  const n = F.ring.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), sz = new Float32Array(n), tm = t * 1000;
+  const glow = F.sites.map((_, si) => { const tl = lastBefore(F.fired[si], tm); return Math.exp(-(tm - tl) / 60); });
+  F.ring.forEach((q, k) => { const f = glow[F.ringWho[k]]; p[3*k] = q[0]; p[3*k+1] = q[1]; p[3*k+2] = q[2];
+    c[3*k] = 0.5 + 0.5 * f; c[3*k+1] = 0.7 + 0.3 * f; c[3*k+2] = 0.95; sz[k] = 2.0 + 1.6 * f; });
+  if (!G.pvr) G.pvr = { p: buf(p), c: buf(c), s: buf(sz), n };
+  else { for (const [b, d] of [[G.pvr.p, p], [G.pvr.c, c], [G.pvr.s, sz]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); } G.pvr.n = n; }
+}
+
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 // ---------------------------------------------------------------- VT exit refinement (model templates vs measured QRS)
@@ -922,7 +1052,7 @@ const DEMOS = {
   lbbb: { label: 'Left bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 } }, note: 'LV activated across the septum from the right; posterolateral wall last (Sundar et al.).' },
   rbbb: { label: 'Right bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { RBB: 1 } }, note: 'RV free wall activated late through septal myocardium.' },
   lafb: { label: 'Left anterior fascicular block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { LAF: 1 } }, note: 'Anterosuperior LV activated via the posterior fascicle.' },
-  af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Chaotic atrial wavelets; irregular conduction through the AV node.' },
+  af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Rapid firing from the pulmonary-vein sleeves (mostly the left superior PV) breaks up into fibrillatory conduction across remodelled atria; irregular conduction through the AV node.' },
   afl: { label: 'Atrial flutter, 2:1 conduction', sc: { rhythm: 'afl', hr: 136, pr: 160, flutterCL: 220, ratio: 2 }, note: 'Counter-clockwise macro-reentry around the tricuspid annulus (cycle 220 ms, ~270/min); every second flutter wave conducts.' },
   wenck: { label: 'Second-degree AV block, Mobitz I (Wenckebach)', sc: { rhythm: 'wenck', hr: 60, atrialRate: 80, pr: 180 }, note: 'AV-nodal conduction slows beat by beat (PR 180 → 290 → 340 ms) until one P wave is blocked (4:3).' },
   mobitz2: { label: 'Second-degree AV block, Mobitz II', sc: { rhythm: 'mobitz2', hr: 53, atrialRate: 80, pr: 170 }, note: 'Constant PR; every third P wave fails to conduct (infranodal block, 3:2).' },
