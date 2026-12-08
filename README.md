@@ -5,7 +5,7 @@ Educational web app: upload a 12-lead EKG (PDF/JPEG/PNG) and watch the matching 
 Hosted on Porkbun Static Hosting with GitHub Connect: every commit to `main` is published to https://conductionsim.org automatically. The files must stay at the repository root.
 
 ## Files
-- `index.html` home · `sim.html` simulator · `about.html` methods, references and credits · `privacy.html` · `404.html`
+- `index.html` simulator (site root) · `sim.html` redirect to the root · `about.html` methods, references and credits · `privacy.html` · `404.html`
 - `js/engine.js` conduction + forward-EKG model · `js/digitizer.js` EKG image reader · `js/interpret.js` rule-based interpretation · `js/sim.js` interface and 3D renderer
 - `assets/heart.bin`, `assets/heart.json` packed heart geometry and conduction system
 - `samples/` sample EKGs: PTB-XL recordings plotted with ECG-Image-Kit (CC BY 4.0; credited on `about.html`) plus one computer-generated VT · `img/` icons and preview images · `css/site.css`
