@@ -116,7 +116,7 @@ function initGL() {
     const pa = [cp[3*a], cp[3*a+1], cp[3*a+2]], pb = [cp[3*b], cp[3*b+1], cp[3*b+2]];
     const L = Math.hypot(pb[0]-pa[0], pb[1]-pa[1], pb[2]-pa[2]);
     const step = cl >= 8 && cl !== 10 ? 0.9 : 0.55; const n = Math.max(1, Math.ceil(L / step));
-    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0]+(pb[0]-pa[0])*f, pa[1]+(pb[1]-pa[1])*f, pa[2]+(pb[2]-pa[2])*f); node.push(f < 0.5 ? a : b); size.push(cl >= 8 && cl !== 10 ? 1.1 : (cl === 1 ? 3.2 : 2.3)); cls.push(cl); }
+    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0]+(pb[0]-pa[0])*f, pa[1]+(pb[1]-pa[1])*f, pa[2]+(pb[2]-pa[2])*f); node.push(f < 0.5 ? a : b); size.push(cl >= 8 && cl !== 10 ? 1.1 : (cl === 1 ? 5.0 : 2.3)); cls.push(cl); }
   }
   // fast atrial pathways and nodes (SA)
   for (let k = 0; k < A.fast.length; k += 3) { const a = A.fast[k], b = A.fast[k + 1], pa = fpos(a), pb = fpos(b);
