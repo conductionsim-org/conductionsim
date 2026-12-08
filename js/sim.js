@@ -701,18 +701,51 @@ function projectOnSurface(q, d, tris) {
   if (hit === null) return q;
   return [q[0] + d[0] * (hit + 0.5), q[1] + d[1] * (hit + 0.5), q[2] + d[2] * (hit + 0.5)];
 }
+// first intersection (smallest positive t) of the ray o + t*d with the given surface triangles
+function firstHit(o, d, tris) {
+  const P = G.P, F = G.F; let best = null;
+  for (const f of tris) {
+    const a = F[f], b = F[f + 1], c = F[f + 2];
+    const e1 = [P[3*b] - P[3*a], P[3*b+1] - P[3*a+1], P[3*b+2] - P[3*a+2]], e2 = [P[3*c] - P[3*a], P[3*c+1] - P[3*a+1], P[3*c+2] - P[3*a+2]];
+    const h = cross(d, e2), det = dot(e1, h); if (Math.abs(det) < 1e-9) continue;
+    const sv = [o[0] - P[3*a], o[1] - P[3*a+1], o[2] - P[3*a+2]], u = dot(sv, h) / det; if (u < 0 || u > 1) continue;
+    const qv = cross(sv, e1), v = dot(d, qv) / det; if (v < 0 || u + v > 1) continue;
+    const t = dot(e2, qv) / det; if (t > 0 && (best === null || t < best)) best = t;
+  }
+  return best;
+}
 // PV ostia overlay: small oblong rings (SI > AP, Kato 2003) that brighten when the vein fires
 function updatePVRings(t) {
   const F = S.afMap; if (!F) { if (G.pvr) G.pvr.n = 0; return; }
   if (!F.ring) { const pts = [], who = [];
     let laC = [0, 0, 0], n = 0; const H = S.H; for (let i = 0; i < H.N; i++) if (H.A.typ[i] === 5) { laC[0] += H.pos[3*i]; laC[1] += H.pos[3*i+1]; laC[2] += H.pos[3*i+2]; n++; } laC = laC.map(v => v / n);
-    F.sites.forEach((st, si) => { let nn = [st.c[0] - laC[0], st.c[1] - laC[1], st.c[2] - laC[2]]; const l = Math.hypot(...nn); nn = nn.map(v => v / l);
-      let up = [0, 1, 0]; const d = up[0] * nn[0] + up[1] * nn[1] + up[2] * nn[2]; up = up.map((v, k) => v - d * nn[k]); const lu = Math.hypot(...up); up = up.map(v => v / lu);
-      const ap = [nn[1] * up[2] - nn[2] * up[1], nn[2] * up[0] - nn[0] * up[2], nn[0] * up[1] - nn[1] * up[0]];
-      const tris = trianglesNear(st.c, 22);
-      for (let k = 0; k < 36; k++) { const a = k / 36 * 2 * Math.PI, si_ = 6.0 * Math.sin(a), ap_ = 4.8 * Math.cos(a);
-        const q = [st.c[0] + up[0] * si_ + ap[0] * ap_, st.c[1] + up[1] * si_ + ap[1] * ap_, st.c[2] + up[2] * si_ + ap[2] * ap_];
-        pts.push(projectOnSurface(q, nn, tris)); who.push(si); } });
+    // each ostium: axis = mean surface normal around the vein stub; ring radius = just outside the stub's edge,
+    // found by sweeping rays down the axis; rays come from outside, so the ring lands on the atrial wall around the vein
+    const K = HE.K, cen = F.sites.map(st => { const q = PV_SITES.find(v => v.name === st.name).p.map(v => v * K); return q; });
+    F.sites.forEach((st, si) => {
+      const c0 = cen[si], P = G.P, Nn = G.Nrm; let nn = [0, 0, 0];
+      for (let v = 0; v < G.nv; v++) if ((P[3*v] - c0[0]) ** 2 + (P[3*v+1] - c0[1]) ** 2 + (P[3*v+2] - c0[2]) ** 2 < 144) { nn[0] += Nn[3*v]; nn[1] += Nn[3*v+1]; nn[2] += Nn[3*v+2]; }
+      let l = Math.hypot(...nn); if (!l) { nn = [c0[0] - laC[0], c0[1] - laC[1], c0[2] - laC[2]]; l = Math.hypot(...nn); } nn = nn.map(v => v / l);
+      let up = [0, 1, 0]; const d = dot(up, nn); up = up.map((v, k) => v - d * nn[k]); const lu = Math.hypot(...up); up = up.map(v => v / lu);
+      const ap = cross(nn, up), tris = trianglesNear(c0, 28), down = nn.map(v => -v);
+      // re-centre on the stub: grid of rays, keep those that hit well above the surrounding wall, take their centroid
+      { const hs = []; for (let gx = -10; gx <= 10; gx += 1) for (let gy = -10; gy <= 10; gy += 1) { if (gx * gx + gy * gy > 100) continue;
+          const q = [c0[0] + up[0] * gy + ap[0] * gx, c0[1] + up[1] * gy + ap[1] * gx, c0[2] + up[2] * gy + ap[2] * gx];
+          const t = firstHit([q[0] + nn[0] * 30, q[1] + nn[1] * 30, q[2] + nn[2] * 30], down, tris); if (t != null) hs.push([gx, gy, 30 - t]); }
+        const ring = hs.filter(h => h[0] * h[0] + h[1] * h[1] > 64).map(h => h[2]).sort((x, y) => x - y), wall = ring.length ? ring[ring.length >> 1] : 0;
+        const st_ = hs.filter(h => h[2] > wall + 2); if (st_.length >= 4) { let mx = 0, my = 0; for (const h of st_) { mx += h[0]; my += h[1]; } mx /= st_.length; my /= st_.length;
+          for (let k = 0; k < 3; k++) c0[k] += up[k] * my + ap[k] * mx; } }
+      const hitAt = (r1, r2, a) => { const q = [c0[0] + up[0] * r1 * Math.sin(a) + ap[0] * r2 * Math.cos(a), c0[1] + up[1] * r1 * Math.sin(a) + ap[1] * r2 * Math.cos(a), c0[2] + up[2] * r1 * Math.sin(a) + ap[2] * r2 * Math.cos(a)];
+        const o = [q[0] + nn[0] * 30, q[1] + nn[1] * 30, q[2] + nn[2] * 30], t = firstHit(o, down, tris); return t == null ? null : [o[0] - nn[0] * (t - 0.5), o[1] - nn[1] * (t - 0.5), o[2] - nn[2] * (t - 0.5), 30 - t]; };
+      // height profile vs radius -> edge of the stub (steepest drop)
+      const prof = []; for (let r = 1.5; r <= 12; r += 0.5) { let h = 0, m = 0; for (let k = 0; k < 12; k++) { const x = hitAt(r, r, k / 12 * 2 * Math.PI); if (x) { h += x[3]; m++; } } prof.push([r, m ? h / m : -99]); }
+      let edge = 4, drop = -1; for (let k = 1; k < prof.length; k++) { const dd = prof[k - 1][1] - prof[k][1]; if (dd > drop) { drop = dd; edge = prof[k][0]; } }
+      let R = edge + 1.2;
+      const nearest = Math.min(...cen.filter((_, k) => k !== si).map(q => Math.hypot(q[0] - c0[0], q[1] - c0[1], q[2] - c0[2])));
+      R = Math.max(3, Math.min(R, (nearest / 2 - 0.4) / 1.12));
+      for (let k = 0; k < 36; k++) { const x = hitAt(R * 1.12, R * 0.9, k / 36 * 2 * Math.PI); if (x) { pts.push([x[0], x[1], x[2]]); who.push(si); } }
+      st.ringR = R;
+    });
     F.ring = pts; F.ringWho = who; }
   const n = F.ring.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), sz = new Float32Array(n), tm = t * 1000;
   const glow = F.sites.map((_, si) => { const tl = lastBefore(F.fired[si], tm); return Math.exp(-(tm - tl) / 60); });
