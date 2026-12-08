@@ -436,6 +436,20 @@ function buildTimeline() {
   S.timeline = { dur, onsets, aOnsets, flutter, atrialRR: sc.atrialRate ? 60000 / sc.atrialRate : 60000 / 72 };
   renderBeatTicks();
 }
+// eigenvector of the smallest eigenvalue of a symmetric 3x3 matrix (Jacobi rotations)
+function smallestEig(m) {
+  const a = m.map(r => r.slice()), V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let it = 0; it < 50; it++) {
+    let p = 0, q = 1; if (Math.abs(a[0][2]) > Math.abs(a[p][q])) { p = 0; q = 2; } if (Math.abs(a[1][2]) > Math.abs(a[p][q])) { p = 1; q = 2; }
+    if (Math.abs(a[p][q]) < 1e-9) break;
+    const th = 0.5 * Math.atan2(2 * a[p][q], a[q][q] - a[p][p]), c = Math.cos(th), s = Math.sin(th);
+    for (let k = 0; k < 3; k++) { const akp = a[k][p], akq = a[k][q]; a[k][p] = c * akp - s * akq; a[k][q] = s * akp + c * akq; }
+    for (let k = 0; k < 3; k++) { const apk = a[p][k], aqk = a[q][k]; a[p][k] = c * apk - s * aqk; a[q][k] = s * apk + c * aqk; }
+    for (let k = 0; k < 3; k++) { const vkp = V[k][p], vkq = V[k][q]; V[k][p] = c * vkp - s * vkq; V[k][q] = s * vkp + c * vkq; }
+  }
+  let j = 0; for (let k = 1; k < 3; k++) if (a[k][k] < a[j][j]) j = k;
+  const v = [V[0][j], V[1][j], V[2][j]], l = Math.hypot(...v) || 1; return v.map(x => x / l);
+}
 // Typical (counter-clockwise) atrial flutter: macro-reentry around the tricuspid annulus.
 // Seen from the ventricle (LAO), the wave ascends the interatrial septum, crosses the RA roof, descends the
 // lateral wall and returns through the cavotricuspid isthmus (CTI), where conduction is slowest.
@@ -457,7 +471,10 @@ function flutterMap() {
   const cen = list => { const c = [0, 0, 0]; for (const i of list) { c[0] += P[3*i]; c[1] += P[3*i+1]; c[2] += P[3*i+2]; } return c.map(v => v / Math.max(1, list.length)); };
   const all = f => { const l = []; for (let i = 0; i < N; i++) if (f(i)) l.push(i); return l; };
   const C = cen(ring), rv = cen(all(i => A.typ[i] === 2)), ias = cen(all(i => A.typ[i] === 6));
-  let n = [rv[0] - C[0], rv[1] - C[1], rv[2] - C[2]]; const nl = Math.hypot(...n) || 1; n = n.map(v => v / nl);
+  // annulus plane = best-fit plane of the RA/RV junction (smallest principal axis), oriented toward the RV
+  const Mc = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const i of ring) { const v = [P[3*i] - C[0], P[3*i+1] - C[1], P[3*i+2] - C[2]]; for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) Mc[r][q] += v[r] * v[q]; }
+  let n = smallestEig(Mc); if (n[0] * (rv[0] - C[0]) + n[1] * (rv[1] - C[1]) + n[2] * (rv[2] - C[2]) < 0) n = n.map(v => -v);
   const proj = v => { const d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]; const w = [v[0] - d * n[0], v[1] - d * n[1], v[2] - d * n[2]]; const l = Math.hypot(...w) || 1; return w.map(x => x / l); };
   const r0 = proj([ias[0] - C[0], ias[1] - C[1], ias[2] - C[2]]);
   let r1 = [n[1] * r0[2] - n[2] * r0[1], n[2] * r0[0] - n[0] * r0[2], n[0] * r0[1] - n[1] * r0[0]];
