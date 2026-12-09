@@ -435,7 +435,26 @@ function runScenario(sc, opt) {
   if (!opt.keepTimeline || !S.timeline) buildTimeline();
   else if (!S.rec) buildTimeline();
   S.simMs = performance.now() - t0;
-  refreshModelPanel(); drawStrip(); drawCompare(); renderFindings();
+  refreshModelPanel(); drawStrip(); drawCompare(); renderFindings(); shareEKG();
+}
+
+// hand the current EKG to the Valdés-curve page (same tab, sessionStorage only; cleared when the tab closes):
+// the measured median beats for an uploaded or sample EKG, otherwise one beat of the model ECG
+function shareEKG() {
+  const r4 = a => Array.from(a, v => Math.round(v * 1e4) / 1e4);
+  let out;
+  const m = S.meas;
+  if (m && m.ok && m.med) {
+    const L = {}; for (const k of LEADS) if (m.med[k]) L[k] = r4(m.med[k].sig);
+    out = { kind: 'measured', label: S.sampleName ? 'Sample EKG: ' + S.sampleName : 'Uploaded EKG', fs: m.fs, on: m.on, off: m.off, hr: m.hr, qrs: m.qrs, nBeats: m.nBeats, L };
+  } else if (S.sim && S.sim.ecg) {
+    const sim = S.sim, a0 = Math.max(0, Math.round((sim.amin != null ? sim.amin : sim.vmin - 200) - 60)), a1 = Math.min(sim.T, Math.round(sim.rmax + 80));
+    const L = {}; for (const k of LEADS) { const x = sim.ecg.leads[k]; if (x) L[k] = r4(x.slice(a0, a1)); }
+    const d = DEMOS[$('#sel-demo').value];
+    out = { kind: 'model', label: 'Model: ' + (d ? d.label : 'custom scenario'), fs: 1000, on: Math.round(sim.vmin) - a0, off: Math.round(sim.vmax) - a0, hr: (S.scen && S.scen.hr) || 70, qrs: sim.vmax - sim.vmin, nBeats: 1, L };
+  } else return;
+  out.t = Date.now();
+  try { sessionStorage.setItem('conductionsim-ekg', JSON.stringify(out)); } catch (e) { /* storage unavailable: page 2 shows a prompt */ }
 }
 
 function buildTimeline() {

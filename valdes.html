@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valdés curves · ConductionSim</title>
+<meta name="description" content="See the 3D Valdés curve (lead A, lead B, time) of the simulator's EKG for all 16 orthogonal lead pairs, rotating together. Runs in your browser.">
+<link rel="canonical" href="https://conductionsim.org/valdes.html">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Valdés curves · ConductionSim"><meta property="og:description" content="See the 3D Valdés curve of the simulator's EKG for all 16 orthogonal lead pairs, rotating together."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/valdes.html"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim">
+<link rel="stylesheet" href="css/site.css">
+<style>
+:root{--pn2:#1b1c1e;--a:#7fd0ff;--b:#ffb454;--jr:#ff5a4f}
+.top .wrap{max-width:1400px}
+.app{max-width:1400px;margin:0 auto;padding:0 max(3vw,14px)}
+.head{padding:22px 0 8px}
+.head h1{font-size:clamp(26px,3.2vw,36px);margin-bottom:6px}
+.head p{margin:0;color:var(--mu);max-width:62em}
+.head b{color:var(--ink);font-weight:600}
+.tool{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 0}
+.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 13px;border-radius:8px;background:var(--pn2);border:1px solid var(--ln);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.btn:hover{border-color:#4a4f56}.btn.pri{background:#2a2d31;border-color:#4a4f56;font-weight:600}.btn.on{border-color:var(--trace);color:var(--trace)}.btn:disabled{opacity:.45;cursor:default}
+select,input[type=number]{font:inherit;font-size:14px;color:var(--ink);background:var(--pn2);border:1px solid var(--ln);border-radius:8px;min-height:40px;padding:0 8px}
+input[type=number]{width:80px}
+.btn:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible,summary:focus-visible{outline:2px solid #c9ccd0;outline-offset:2px}
+.lbl{font-size:14px;color:var(--mu);display:flex;align-items:center;gap:6px}
+#status{color:var(--mu);font-size:15px}#status b{color:var(--ink);font-weight:600}#status a{color:var(--ink)}
+.rail{position:sticky;top:60px;z-index:4;background:rgba(12,13,14,.92);backdrop-filter:blur(6px);border-block:1px solid var(--ln)}
+.rail .in{max-width:1400px;margin:0 auto;padding:8px max(3vw,14px);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+input[type=range]{width:min(240px,50vw);accent-color:var(--trace);height:40px}
+input[type=checkbox]{accent-color:var(--trace);width:18px;height:18px}
+#thv{min-width:3.6em;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+.hint{font-size:13px;color:var(--mu)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px 0 6px}
+.cell{background:var(--pn);border:1px solid var(--ln);border-radius:8px;overflow:hidden}
+.hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:7px 10px 3px;font-size:14px}
+.pair{font-weight:600;white-space:nowrap}.pair .a{color:var(--a)}.pair .b{color:var(--b)}.pair .p{color:var(--mu);font-weight:400;padding:0 4px}
+.pair small{font-weight:400;color:var(--mu);font-size:12px}
+.tag{font-size:13px;color:var(--mu);white-space:nowrap}
+.cv{display:block;width:100%;aspect-ratio:4/3;touch-action:none;cursor:grab}.cv:active{cursor:grabbing}
+.ro{font-size:13px;color:var(--mu);padding:2px 10px 8px;min-height:1.7em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ro b{color:var(--trace);font-weight:500}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mu);padding-bottom:8px}
+.sw{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.pan{padding:18px 0}.pan h2{font-size:20px;margin:0 0 8px}
+.box{position:relative;background:var(--pn);border:1px solid var(--ln);border-radius:8px}
+#med{display:block;width:100%;height:280px}
+.notes{columns:2 380px;column-gap:36px;color:var(--mu);padding:6px 0 30px}.notes p,.notes li{color:#c5c8cb;font-size:15px}.notes h2{font-size:20px;margin:0 0 8px;color:var(--ink);column-span:all}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pan{padding:18px 0}.pan h2{font-size:20px;margin:0 0 8px}}
+@media(max-width:760px){.rail{top:0;position:static}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="img/favicon.svg" alt="" width="26" height="26">ConductionSim</a>
+  <nav><a href="./">Simulator</a><a href="valdes.html" aria-current="page">Valdés curves</a><a href="about.html">About</a><a href="privacy.html">Privacy</a></nav>
+</div></header>
+
+<div class="app">
+  <div class="head">
+    <h1>Valdés curves for the 16 orthogonal lead pairs</h1>
+    <p>Each panel plots γ(t) = (<b style="color:var(--a)">A(t)</b>, <b style="color:var(--b)">B(t)</b>, t) from the EKG open in the simulator, for one pair of leads that are perpendicular in the idealized lead geometry. Drag any panel and all sixteen turn together. The slider spins them about the time axis.</p>
+  </div>
+  <div class="tool"><div id="status" role="status">Loading…</div></div>
+</div>
+
+<nav class="rail" aria-label="View controls"><div class="in">
+  <div class="grp"><label class="lbl" for="th">Spin about t</label><input id="th" type="range" min="-180" max="180" step="1" value="0"><span id="thv">0°</span></div>
+  <div class="grp">
+    <button class="btn" id="vA" title="Look along B: the screen shows lead A against time">A face</button>
+    <button class="btn" id="vB" title="Look along A: the screen shows lead B against time">B face</button>
+    <button class="btn" id="vL" title="Look down the time axis: the A–B vector loop">Loop (down t)</button>
+    <button class="btn" id="vO">Oblique</button>
+  </div>
+  <div class="grp">
+    <select id="win" aria-label="Time window"><option value="qrs" selected>QRS + J zoom</option><option value="full">Whole beat</option></select>
+    <button class="btn" id="zo" aria-label="Zoom out">−</button><button class="btn" id="zi" aria-label="Zoom in">+</button>
+    <label class="lbl"><input id="walls" type="checkbox" checked> Wall traces</label>
+  </div>
+  <span class="hint">Drag: turn · Shift-drag: spin about t · Ctrl/pinch-wheel: zoom</span>
+</div></nav>
+
+<main class="app">
+  <div class="grid" id="grid"></div>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--trace)"></i>Median beat</span>
+    <span><i class="sw" style="background:var(--jr)"></i>Terminal QRS / J region (QRS end ± 20 ms)</span>
+    <span><i class="sw" style="background:#3d6b23"></i>Wall traces: lead A, lead B and the A–B loop</span>
+    <span>F frontal · H horizontal · aVF×V aVF with a chest lead · V2×limb V2 with a limb lead</span>
+  </div>
+
+  <section class="pan">
+    <h2>Median beats used</h2>
+    <div class="box"><canvas id="med" aria-label="Median beat of each of the 12 leads"></canvas></div>
+  </section>
+
+  <section class="notes">
+    <h2>How the curves are built</h2>
+    <p>This page uses the EKG open in the simulator. For an uploaded or sample EKG, that is the median beat of each lead: beats detected across all leads, premature beats left out, the rest averaged and lined up on the QRS. Lining up on the QRS lets leads printed in different columns of a 3×4 sheet be paired even though they were recorded at different moments. For a demonstration, it is one beat of the model's 12-lead EKG.</p>
+    <p>Each panel uses the Trivial Representation from Bermejo Valdés (J Electrocardiol 2026): <code>p(t) = (A(t), B(t), t)</code>. The paper used V1 and V6; here the same construction is applied to each of the 16 pairs that are perpendicular in the idealized hexaxial and horizontal-plane geometry.</p>
+    <p>Spinning by θ about the time axis puts <code>A·cosθ + B·sinθ</code> on the vertical axis. When the view is square to the time axis, each panel names the standard lead that vertical axis matches. On a real torso the leads are only roughly perpendicular, so these in-between projections are approximations.</p>
+    <p>Missing limb leads are derived from any two of I, II and III using Einthoven's and Goldberger's equations; those leads are marked "derived".</p>
+    <p>Educational use only. The J region is a fixed window around the end of the QRS, not a diagnosis of early repolarization.</p>
+  </section>
+</main>
+
+<footer class="site"><div class="wrap">
+  <span>An educational tool. Not a medical device. Not medical advice.</span>
+  <span><a href="about.html#credits">Credits &amp; licences</a> · <a href="privacy.html">Privacy</a></span>
+  <span>© 2026 ConductionSim</span>
+</div></footer>
+
+<script src="js/valdes.js"></script>
+</body>
+</html>
