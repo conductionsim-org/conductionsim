@@ -95,15 +95,25 @@ a{color:#d0d3d6}
   <a class="brand" href="./"><img src="img/favicon.svg" alt="" width="22" height="22"><b>ConductionSim</b></a>
   <nav class="nav"><a href="about.html">About</a><a href="privacy.html">Privacy</a></nav>
   <label class="btn pri" for="file">Upload ECG</label><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" hidden>
-  <select id="sel-demo" title="Demonstration scenarios">
-    <option value="">Samples &amp; demos…</option>
-    <optgroup label="Sample EKGs (read by the digitiser)"><option value="sample:ptbxl-08277-sinus">Sinus rhythm</option><option value="sample:ptbxl-19859-avb1">First-degree AV block</option><option value="sample:ptbxl-10994-pac">Premature atrial complex</option><option value="sample:ptbxl-01222-wenckebach">Second-degree AV block (Wenckebach)</option><option value="sample:ptbxl-00018-flutter">Atrial flutter, 2:1</option><option value="sample:ptbxl-19974-af-lbbb">Atrial fibrillation with LBBB</option><option value="sample:ptbxl-00618-lbbb">Left bundle branch block</option><option value="sample:ptbxl-00172-rbbb">Right bundle branch block</option><option value="sample:vt">Computer-generated — Ventricular tachycardia</option></optgroup>
-    <optgroup label="Model demonstrations">
-    <option value="normal">Normal sinus rhythm</option><option value="avb1">First-degree AV block</option>
-    <option value="lbbb">Left bundle branch block</option><option value="rbbb">Right bundle branch block</option>
-    <option value="lafb">Left anterior fascicular block</option><option value="af">Atrial fibrillation</option><option value="afl">Atrial flutter, 2:1</option>
-    <option value="wenck">Second-degree AV block, Mobitz I (Wenckebach)</option><option value="mobitz2">Second-degree AV block, Mobitz II</option><option value="avb2">Second-degree AV block, 2:1</option><option value="chb">Complete heart block</option>
-    <option value="vt_rvot">VT — RVOT</option><option value="vt_apex">VT — LV apical</option><option value="vt_inf">VT — LV inferobasal</option></optgroup>
+  <select id="sel-demo" title="Sample EKGs and demonstrations">
+    <option value="">Samples…</option>
+    <option value="af">Atrial fibrillation</option>
+    <option value="sample:ptbxl-19974-af-lbbb">Atrial fibrillation with LBBB</option>
+    <option value="afl">Atrial flutter, 2:1</option>
+    <option value="chb">Complete heart block</option>
+    <option value="avb1">First-degree AV block</option>
+    <option value="lafb">Left anterior fascicular block</option>
+    <option value="lbbb">Left bundle branch block</option>
+    <option value="normal">Normal sinus rhythm</option>
+    <option value="sample:ptbxl-10994-pac">Premature atrial complex</option>
+    <option value="rbbb">Right bundle branch block</option>
+    <option value="avb2">Second-degree AV block, 2:1</option>
+    <option value="wenck">Second-degree AV block, Mobitz I (Wenckebach)</option>
+    <option value="mobitz2">Second-degree AV block, Mobitz II</option>
+    <option value="sample:vt">VT — computer-generated EKG</option>
+    <option value="vt_apex">VT — LV apical</option>
+    <option value="vt_inf">VT — LV inferobasal</option>
+    <option value="vt_rvot">VT — RVOT</option>
   </select>
   <div id="status"></div>
 </header>
