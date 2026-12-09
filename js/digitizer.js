@@ -1018,6 +1018,31 @@
       let ext = 0; for (let j = on + 2; j < off - 2; j++) { const d1 = m[j] - m[j - 2], d2 = m[j + 2] - m[j]; if (d1 * d2 < 0 && Math.abs(d1) + Math.abs(d2) > 0.06) ext++; }
       amp[nm].extrema = ext;
     }
+    // J waves (early repolarisation pattern; Macfarlane 2015 consensus as used by Zhang 2017): a notch or slur on the
+    // downslope of a prominent R wave with the J peak >= 0.1 mV above baseline, in inferior and/or lateral leads
+    const jw = {};
+    for (const nm of names) {
+      const m = med[nm].sig, a = amp[nm]; if (!a || a.R < 0.25 || !["I", "II", "III", "aVL", "aVF", "V4", "V5", "V6"].includes(nm)) continue;
+      const iR = on + Math.round(a.tR / 1000 * fs), j1 = Math.min(n - 3, off + Math.round(0.03 * fs));
+      if (iR >= off) continue;
+      const base = 0; let notch = null;
+      // notch: a local maximum after the R peak, separated from it by a dip
+      const jFrom = Math.max(iR + Math.round(0.012 * fs), off - Math.round(0.03 * fs));   // terminal QRS / J point only
+      for (let j = jFrom; j <= j1; j++) {
+        if (m[j] >= m[j - 1] && m[j] >= m[j + 1] && m[j] - base >= 0.1 && m[j] <= 0.5 * a.R) {
+          let dip = Infinity; for (let k = iR; k < j; k++) dip = Math.min(dip, m[k]);
+          if (m[j] - dip >= 0.04) { notch = { t: j, amp: m[j] - base }; break; }
+        }
+      }
+      // slur: the downslope flattens abruptly (slope drops to < 35% of the steepest downslope) while still >= 0.1 mV
+      let slur = null;
+      if (!notch) { let smax = 0; for (let j = iR; j < off; j++) smax = Math.max(smax, m[j] - m[j + 1]);
+        const w = Math.max(2, Math.round(0.006 * fs)), slope = (x, y) => (m[x] - m[y]) / (y - x);   // mean downslope x..y
+        for (let j = Math.max(iR + w, jFrom); j <= Math.min(j1, off + Math.round(0.01 * fs)) && j + w < n; j++) {
+          // abrupt change: steep just before, nearly flat just after, while the J point is still >= 0.1 mV
+          if (smax > 0.25 * a.R / (0.02 * fs) && slope(j - w, j) >= 0.55 * smax && Math.abs(slope(j, j + w)) <= 0.2 * smax && m[j] - base >= 0.15 && m[j] < 0.5 * a.R) { slur = { t: j, amp: m[j] - base }; break; } } }
+      const J = notch || slur; if (J) jw[nm] = { amp: J.amp, type: notch ? 'notch' : 'slur', ms: (J.t - on) / fs * 1000 };
+    }
     const I = area.I ?? (area.aVL != null && area.aVR != null ? area.aVL - area.aVR : 0);
     const F = area.aVF ?? (area.II != null && area.III != null ? (area.II + area.III) / 2 : 0);
     const axis = Math.atan2(F, I) * 180 / Math.PI;
@@ -1049,7 +1074,7 @@
     const qrsBeat = beats.map(b => (b.off - b.on) / fs * 1000); const eMed = medianOf(beats.map(b => b.e));
     return {
       ok: true, hr, rr, rrMed, rrCV, beatTimes, beats: beats.map((b, k) => ({ t: b.c / fs, on: b.on / fs, off: b.off / fs, qrs: qrsBeat[k], pr: AV.perBeat[k].pr, p: AV.perBeat[k].t, e: b.e / (eMed || 1) })),
-      med, pre, post, fs, on, off, qrs, area, amp, axis, pr, pPresent, pAmp, qt, qtc, tPol, nBeats: beatTimes.length,
+      med, pre, post, fs, on, off, qrs, area, amp, axis, jw, pr, pPresent, pAmp, qt, qtc, tPol, nBeats: beatTimes.length,
       pBeats, quality: AT ? AT.quality : null, atrial: AT ? { dbg: AT.dbg, spec: AT.spec, hidden: AT.hidden, pol: AT.pol, tAmp: AT.tAmp, noise: AT.noise, lead: AT.primaryLead, onOff: AT.onOff } : null, av: AV, edited: !!opt.pOverride
     };
   }

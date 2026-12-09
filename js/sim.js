@@ -140,7 +140,7 @@ function initGL() {
   G.labels = [['SA node', [H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]]], ['AV node', [cp[0], cp[1], cp[2]]], ['His bundle', lab[2][1] || mid(lab[2])], ['Left bundle', lab[4][lab[4].length - 1]],
     ['Left anterior fascicle', lab[5][lab[5].length - 1]], ['Left posterior fascicle', lab[6][lab[6].length - 1]], ['Right bundle', mid(lab[3])], ['Moderator band', mid(lab[10])],
     ['Tricuspid annulus (flutter circuit)', 'flAnn'], ['Cavotricuspid isthmus', 'flCTI'],
-    ['LSPV', 'pv0'], ['LIPV', 'pv1'], ['RSPV', 'pv2'], ['RIPV', 'pv3']];
+    ['LSPV', 'pv0'], ['LIPV', 'pv1'], ['RSPV', 'pv2'], ['RIPV', 'pv3'], ['J-wave / early repolarization region', 'er']];
   const box = $('#labels'); box.innerHTML = '';
   G.labelEls = G.labels.map(([t]) => { const d = document.createElement('div'); d.className = 'lab'; d.textContent = t; box.appendChild(d); return d; });
   G.cam = { yaw: 0.25, pitch: 0.12, dist: 265, target: G.center.slice() };
@@ -212,12 +212,17 @@ function updateColors(t) {
   if (af) { afMap(); if (S.showCS) updatePVRings(t); else if (G.pvr) G.pvr.n = 0; } else if (G.pvr) G.pvr.n = 0;
   const fl = S.timeline && S.timeline.flutter ? flutterMap() : null, flCL = fl ? S.timeline.flutter.cl : 0;
   if (fl && S.showCS) updateFlutterRing(t); else if (G.flr) G.flr.n = 0;
+  const erW = S.sim && S.sim.erW;
   const nodeCol = (i, out, o) => {
     const atrial = A.typ[i] >= 4;
     if (atrial && fl) { flutterColor(t, fl[i], flCL, out, o); return; }
     if (atrial && af) { afColor(i, t, out, o); return; }
     if (atrial && atA) stateColor(ta, atA[i], atA[i] + 150, true, out, o);
     else stateColor(atrial ? ta : tv, at[i], rt[i], atrial, out, o);
+    // early repolarisation: the phase-1 notch shows as a teal dip right after the upstroke in the J-wave patches
+    if (!atrial && erW && erW[i] > 0 && S.mode === 'wave') { const d = tv - at[i];
+      if (d > 8 && d < 80) { const f = erW[i] * Math.min(1, (d - 8) / 8) * Math.min(1, (80 - d) / 25);
+        out[o] += (0.2 - out[o]) * f; out[o+1] += (0.85 - out[o+1]) * f; out[o+2] += (0.9 - out[o+2]) * f; } }
   };
   const sn = A.snode;
   for (let v = 0; v < G.nv; v++) {
@@ -308,7 +313,8 @@ function draw() {
   const flOn = !!(S.timeline && S.timeline.flutter && S.flMap);
   G.labels.forEach(([t, p], k) => {
     if (typeof p === 'string') {
-      if (p.startsWith('pv')) { const F = S.scen && S.scen.rhythm === 'af' && S.afMap; p = F ? F.sites[+p[2]].c : null; }
+      if (p === 'er') p = S.sim && S.sim.erW ? erCentroid() : null;
+      else if (p.startsWith('pv')) { const F = S.scen && S.scen.rhythm === 'af' && S.afMap; p = F ? F.sites[+p[2]].c : null; }
       else p = flOn ? (p === 'flAnn' ? S.flMap.annPos : S.flMap.ctiPos) : null;
     }
     const el = G.labelEls[k]; if (!show || !p) { el.style.display = 'none'; return; }
@@ -408,6 +414,7 @@ function toEngine(sc) {
   const qt = sc.qt || 400 * Math.sqrt(rr / 1000);
   e.repol = { apdV: Math.max(150, 270 + (qt - S.qtBase)) };
   e.retro = sc.retro;
+  if (sc.er) e.er = sc.er;
   return e;
 }
 
@@ -683,6 +690,16 @@ function afColor(i, t, out, o) {
   if (S.mode === 'act') { if (ph > 400) { out[o] = REST_A[0]; out[o+1] = REST_A[1]; out[o+2] = REST_A[2]; return; }
     const c = hsv(Math.min(1, ph / 220) * 0.75, 0.85, 0.95); out[o] = c[0]; out[o+1] = c[1]; out[o+2] = c[2]; return; }
   stateColor(ph, 0, Math.max(40, F.erp[i] * 0.3), true, out, o);
+}
+// centre of the J-wave patches on the epicardial surface (for the label), cached per simulation
+function erCentroid() {
+  const sim = S.sim; if (sim._erC !== undefined) return sim._erC;
+  const H = S.H, A = H.A, w = sim.erW; let c = [0, 0, 0], tot = 0;
+  for (let v = 0; v < G.nv; v++) { const i = A.snode[v]; if (i < 0 || !(w[i] > 0.4)) continue; c[0] += G.P[3*v]; c[1] += G.P[3*v+1]; c[2] += G.P[3*v+2]; tot++; }
+  if (!tot) return (sim._erC = null);
+  c = c.map(x => x / tot); let best = 0, bd = Infinity;
+  for (let v = 0; v < G.nv; v++) { const i = A.snode[v]; if (i < 0 || !(w[i] > 0.4)) continue; const d = (G.P[3*v] - c[0]) ** 2 + (G.P[3*v+1] - c[1]) ** 2 + (G.P[3*v+2] - c[2]) ** 2; if (d < bd) { bd = d; best = v; } }
+  return (sim._erC = [G.P[3*best], G.P[3*best+1], G.P[3*best+2]]);
 }
 // triangles of the surface mesh with a vertex within r mm of c
 function trianglesNear(c, r) {
@@ -1138,6 +1155,7 @@ const DEMOS = {
   lafb: { label: 'Left anterior fascicular block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { LAF: 1 } }, note: 'Anterosuperior LV activated via the posterior fascicle.' },
   af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Rapid firing from the pulmonary-vein sleeves (mostly the left superior PV) breaks up into fibrillatory conduction across remodelled atria; irregular conduction through the AV node.' },
   afl: { label: 'Atrial flutter, 2:1 conduction', sc: { rhythm: 'afl', hr: 136, pr: 160, flutterCL: 220, ratio: 2 }, note: 'Counter-clockwise macro-reentry around the tricuspid annulus (cycle 220 ms, ~270/min); every second flutter wave conducts.' },
+  er: { label: 'Early repolarization (inferolateral J waves)', sc: { rhythm: 'sinus', hr: 54, pr: 160, er: { region: 'inferolateral', notch: 0.1, apdShort: 40 } }, note: 'Phase-1 notch (Ito) in patches of inferior and lateral LV epicardium gives J waves in II, aVF, I, aVL and V5–V6; the same patches lose their action-potential dome and repolarize ~40 ms early, leaving steep repolarization gradients at their borders. Activation is unchanged (Zhang et al., JACC EP 2017).' },
   aflv: { label: 'Atrial flutter, variable conduction', sc: { rhythm: 'afl', hr: 85, pr: 160, flutterCL: 200, ratios: [[2, 30], [3, 18], [4, 26], [5, 8], [6, 8], [7, 4], [8, 6]] }, note: 'The same tricuspid-annulus circuit at 300/min (cycle 200 ms); the AV node conducts anywhere from every 2nd to every 8th flutter wave, so the ventricular rhythm is irregular while the flutter waves march through unchanged.' },
   wenck: { label: 'Second-degree AV block, Mobitz I (Wenckebach)', sc: { rhythm: 'wenck', hr: 60, atrialRate: 80, pr: 180 }, note: 'AV-nodal conduction slows beat by beat (PR 180 → 290 → 340 ms) until one P wave is blocked (4:3).' },
   mobitz2: { label: 'Second-degree AV block, Mobitz II', sc: { rhythm: 'mobitz2', hr: 53, atrialRate: 80, pr: 170 }, note: 'Constant PR; every third P wave fails to conduct (infranodal block, 3:2).' },

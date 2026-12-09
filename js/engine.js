@@ -214,10 +214,32 @@
       if (t <= 3) {
         const zn = A.zn[i] / 100, tr = A.trans[i] / 100;
         apd = p.apdV + p.gAB * (zn - 0.5) + p.gTM * (tr - 0.5) - p.kAT * (at[i] - meanAT) + (t === 2 ? -p.dRV : 0) + (t === 3 ? p.gSep : 0);
+        if (p.erW) apd -= p.erShort * p.erW[i];   // early repolarisation: loss of the epicardial AP dome (Zhang 2017)
       } else apd = p.apdA;
       rt[i] = at[i] + apd;
     }
     return rt;
+  }
+
+  // Early repolarisation substrate (Zhang et al., JACC EP 2017): epicardial regions with J-wave electrograms and
+  // heterogeneous APD shortening (ARI 196 vs 235 ms; steep gradients at the region borders), no conduction change.
+  // Weight per ventricular node: region membership (AHA segments) x epicardial depth x patchy variation.
+  const ER_SEGS = { inferior: [4, 10, 15], lateral: [5, 6, 11, 12, 16], inferolateral: [4, 10, 15, 5, 6, 11, 12, 16] };
+  function erWeights(H, er, wAll) {
+    const { N, A, nbr } = H, segs = new Set(Array.isArray(er.segs) ? er.segs : ER_SEGS[er.region || 'inferolateral']);
+    const w = new Float32Array(N);
+    let seed = 9157; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    let f = new Float32Array(N); for (let i = 0; i < N; i++) f[i] = rnd();
+    for (let it = 0; it < 4; it++) { const g = new Float32Array(N); for (let i = 0; i < N; i++) { let sm = f[i], c = 1; for (const j of nbr[i]) { sm += f[j]; c++; } g[i] = sm / c; } f = g; }
+    let lo = 1, hi = 0; for (let i = 0; i < N; i++) if (A.typ[i] <= 3) { lo = Math.min(lo, f[i]); hi = Math.max(hi, f[i]); }
+    for (let i = 0; i < N; i++) {
+      if (A.typ[i] > 3 || !segs.has(A.seg[i])) continue;
+      const epi = Math.max(0, Math.min(1, (65 - A.trans[i]) / 45));          // full at the epicardium, none in the inner wall
+      const patch = 0.55 + 0.45 * (f[i] - lo) / Math.max(1e-6, hi - lo);
+      w[i] = epi * patch;
+      if (wAll) wAll[i] = patch;
+    }
+    return w;
   }
 
   function sigd(x) { const e = Math.exp(-x); return e / ((1 + e) * (1 + e)); } // derivative of logistic
@@ -248,6 +270,16 @@
         for (let b = 0; b < nb; b++) { const v = h[b]; if (!v) continue; for (let k = -w; k <= w; k++) { const q = b + k; if (q >= 0 && q < nb) out[q] += sign * amp * v * ker[k + w]; } }
       };
       conv(hd, tauDv, 1, 1); conv(hr, tauRv, -1, 1); conv(hda, tauDa, 1, 1); conv(hra, tauRa, -1, 0.7);
+      if (opt.notch) {   // phase-1 notch: source ~ grad(notch depth) during the notch window (epi > endo -> J wave)
+        const { gn, n, t1, t2 } = opt.notch, win = new Float64Array(nb);
+        for (let i = 0; i < N; i++) { if (!n[i] || !isFinite(at[i])) continue;
+          const o = (e * N + i) * 3, w = LF[o] * gn[3 * i] + LF[o + 1] * gn[3 * i + 1] + LF[o + 2] * gn[3 * i + 2]; if (!w) continue;
+          const a0 = at[i] + t1, a1 = Math.min(at[i] + t2, rt[i]);
+          const b0 = Math.max(0, Math.floor((a0 - 12) / dt)), b1 = Math.min(nb - 1, Math.ceil((a1 + 25) / dt));
+          for (let b = b0; b <= b1; b++) { const tt = b * dt; win[b] += w * (1 / (1 + Math.exp(-(tt - a0) / 2.5)) - 1 / (1 + Math.exp(-(tt - a1) / 7))); }
+        }
+        for (let b = 0; b < nb; b++) out[b] += win[b];
+      }
       phi.push(out);
     }
     const [HX, HY, HZ, V1, V2, V3, V4, V5, V6] = phi;
@@ -315,13 +347,19 @@
       if (A.typ[i] <= 3) { if (t < vmin) vmin = t; if (t > vmax) vmax = t; } else { if (t < amin) amin = t; if (t > amax) amax = t; }
     }
     const rp = Object.assign({ apdV: 270, gAB: 18, gTM: 12, kAT: 0.6, dRV: 8, gSep: 10, apdA: 150 }, s.repol || {});
+    let notch = null, erW = null;
+    // notch: epicardial (Ito is an epicardial current); APD shortening: whole wall of the patch, so the T wave is not
+    // dominated by a new transmural gradient while the steep borders between patches remain (Zhang 2017)
+    if (s.er) { const wWall = new Float32Array(N); erW = erWeights(H, s.er, wWall); rp.erW = wWall; rp.erShort = s.er.apdShort != null ? s.er.apdShort : 40;
+      const n = new Float32Array(N); for (let i = 0; i < N; i++) n[i] = (s.er.notch != null ? s.er.notch : 0.35) * erW[i];
+      notch = { n, gn: gradients(H, n), t1: 12, t2: 55 }; }
     const rt = recovery(H, at, rp);
     let rmax = -Infinity; for (let i = 0; i < N; i++) if (A.typ[i] <= 3 && isFinite(rt[i]) && rt[i] > rmax) rmax = rt[i];
     const T = Math.ceil(rmax + 120);
-    const ecg = forwardECG(H, at, rt, { T, dt: 1, gain: s.gain || H.gain || 1, tauR: s.tauR });
-    return { at, rt, ecg, vmin, vmax, amin: isFinite(amin) ? amin : null, amax: isFinite(amax) ? amax : null, rmax, T };
+    const ecg = forwardECG(H, at, rt, { T, dt: 1, gain: s.gain || H.gain || 1, tauR: s.tauR, notch });
+    return { erW, at, rt, ecg, vmin, vmax, amin: isFinite(amin) ? amin : null, amax: isFinite(amax) ? amax : null, rmax, T };
   }
 
-  const api = { rotMat, create, solve, simulate, forwardECG, recovery, gradients, defaults, LEADS, CL, K };
+  const api = { rotMat, create, solve, simulate, forwardECG, recovery, gradients, defaults, erWeights, ER_SEGS, LEADS, CL, K };
   if (typeof module !== 'undefined') module.exports = api; else root.HeartEngine = api;
 })(this);

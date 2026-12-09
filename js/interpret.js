@@ -78,6 +78,18 @@
       if (m.pr != null) sc.pr = m.pr;
       if (m.pr != null && m.pr > 200) sc.notes.push('First-degree AV block: AV-nodal delay lengthened in the model');
     }
+    // early repolarisation pattern: J waves >= 0.1 mV in >= 2 contiguous inferior or lateral leads, QRS < 120 ms
+    if (sc.rhythm !== 'vt' && qrs < 120 && m.jw) {
+      const has = l => !!m.jw[l], pairs = (g) => g.slice(1).some((l, k) => has(l) && has(g[k]));
+      const inf = pairs(['II', 'aVF', 'III']), lat = pairs(['aVL', 'I']) || pairs(['V4', 'V5', 'V6']) || (has('I') && has('V6')) || (has('I') && has('aVL'));
+      if (inf || lat) {
+        const leads = Object.keys(m.jw).filter(l => ['II', 'III', 'aVF', 'I', 'aVL', 'V4', 'V5', 'V6'].includes(l));
+        const region = inf && lat ? 'inferolateral' : inf ? 'inferior' : 'lateral';
+        const mx = Math.max(...leads.map(l => m.jw[l].amp));
+        sc.er = { region, notch: Math.min(0.16, 0.06 + 0.25 * mx), apdShort: 40 };
+        F.push({ k: 'Repolarization', v: `Early repolarization pattern (${region} J waves)`, d: `J-point notching/slurring ≥ 0.1 mV in ${leads.join(', ')} (max ${mx.toFixed(2)} mV). Modelled as a phase-1 notch with early repolarization in the ${region} LV epicardium, activation unchanged (Zhang et al. 2017). Benign in most people; clinical context decides.` });
+      }
+    }
     if (m.qt) sc.qt = m.qt;
     sc.qrs = qrs;
     return { scenario: sc, findings: F, dx };
