@@ -19,19 +19,7 @@
   <a class="cta" href="./">Open the simulator</a>
 </div></header>
 <main class="band" style="border-top:0"><div class="wrap prose">
-<h1 style="font-size:clamp(30px,4vw,44px)">Limitations</h1>
-<p>ConductionSim is a teaching simulation. Keep these limits in mind:</p>
-<ul>
-<li>Anatomic heart mesh does not model patient-specific anatomy.</li>
-<li>Conduction is isotropic; fiber orientation is ignored.</li>
-<li>The digitizer stumbles with photo orientation, faded tracings, crinkled paper, and non-standard layouts.</li>
-<li>QRS duration is overestimated in fast ventricular tachyarrhythmias, where QRS and T waves fuse.</li>
-<li>Second- and third-degree AV block are detected less reliably, and P waves hidden inside T waves (2:1 block) are often missed. Check the ▼ markers and add or remove P waves where needed.</li>
-<li>VT exit-site regions are teaching approximations.</li>
-<li>Valdés curves pair leads that are perpendicular only in the idealized lead geometry; on a real torso they are roughly perpendicular, so intermediate projections are approximations. Leads printed in different columns are paired through QRS-aligned median beats, not simultaneous samples.</li>
-</ul>
-
-<h2>References</h2>
+<h1 style="font-size:clamp(30px,4vw,44px)">References</h1>
 <ol class="refs">
 <li>Josephson ME, Callans DJ. Using the twelve-lead electrocardiogram to localize the site of origin of ventricular tachycardia. <i>Heart Rhythm</i> 2005;2:443–446.</li>
 <li>Haqqani HM, et al. Using the 12-lead ECG to localize the origin of ventricular and atrial tachycardias. <i>J Cardiovasc Electrophysiol</i> 2009.</li>
@@ -60,6 +48,18 @@
 <li>Bermejo Valdés AJ. Three-dimensional standard electrocardiogram: a first approach based on precordial leads. <i>J Electrocardiol</i> 2025;89:153875.</li>
 <li>Bermejo Valdés AJ. Unmasking the J-wave: 3D ECG shows terminal depolarization mimicking early repolarization. <i>J Electrocardiol</i> 2026;95:154191.</li>
 </ol>
+
+<h2 id="limitations">Limitations</h2>
+<p>ConductionSim is a teaching simulation. Keep these limits in mind:</p>
+<ul>
+<li>Anatomic heart mesh does not model patient-specific anatomy.</li>
+<li>Conduction is isotropic; fiber orientation is ignored.</li>
+<li>The digitizer stumbles with photo orientation, faded tracings, crinkled paper, and non-standard layouts.</li>
+<li>QRS duration is overestimated in fast ventricular tachyarrhythmias, where QRS and T waves fuse.</li>
+<li>Second- and third-degree AV block are detected less reliably, and P waves hidden inside T waves (2:1 block) are often missed. Check the ▼ markers and add or remove P waves where needed.</li>
+<li>VT exit-site regions are teaching approximations.</li>
+<li>Valdés curves pair leads that are perpendicular only in the idealized lead geometry; on a real torso they are roughly perpendicular, so intermediate projections are approximations. Leads printed in different columns are paired through QRS-aligned median beats, not simultaneous samples.</li>
+</ul>
 
 <h2 id="credits">Credits &amp; licences</h2>
 <ul>

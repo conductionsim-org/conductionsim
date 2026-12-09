@@ -158,7 +158,7 @@
     b.amax = Math.ceil(amax * 4) / 4;
     for (const c of cells) { const ds = c.p.filter(p => b.der.has(p)); c.der.textContent = ds.length ? ' · ' + ds.join(', ') + ' derived' : ''; }
     const ms = v => v != null && isFinite(v) ? Math.round(v) + ' ms' : '—';
-    st.innerHTML = `PRI ${ms(b.pr)} · QRSd ${ms(b.qrs)} · QTc ${ms(b.qtc)} · <i>Scaled</i> ±${b.amax.toFixed(2)} mV`;
+    st.innerHTML = `PRI ${ms(b.pr)} · QRSd ${ms(b.qrs)} · QTc ${ms(b.qtc)} · <i>Scaled ±${b.amax.toFixed(2)} mV</i>`;
     req(); drawMedian();
   }
   const medObs = new ResizeObserver(() => drawMedian()); medObs.observe(med);

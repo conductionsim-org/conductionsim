@@ -1158,13 +1158,11 @@ function refreshModelPanel() {
   const sc = S.scen;
   $('#m-hr').value = Math.round(sc.hr || 70);
   $('#m-pr').value = Math.round(sc.pr || 160);
-  for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) $('#b-' + b).checked = !!(sc.blocks && sc.blocks[b]);
 }
 function scenarioFromPanel() {
   const sc = Object.assign({}, S.scen);
   const clampIn = (id, lo, hi, d) => { let v = Math.round(+$(id).value); if (!isFinite(v) || !v) v = d; v = Math.max(lo, Math.min(hi, v)); $(id).value = v; return v; };
-  sc.hr = clampIn('#m-hr', 30, 250, 70); sc.pr = clampIn('#m-pr', 80, 500, 160); sc.blocks = {};
-  for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) if ($('#b-' + b).checked) sc.blocks[b] = 1;
+  sc.hr = clampIn('#m-hr', 30, 250, 70); sc.pr = clampIn('#m-pr', 80, 500, 160); sc.blocks = Object.assign({}, S.scen.blocks || {});
   return sc;
 }
 
@@ -1234,7 +1232,6 @@ function bindUI() {
   $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
   $('#t-transp').onchange = e => { S.transp = e.target.checked; }; $('#t-lab').onchange = e => { S.labels = e.target.checked; };
   for (const id of ['m-hr', 'm-pr']) { $('#' + id).onchange = () => applyPanel(); $('#' + id).onkeydown = e => { if (e.key === 'Enter') e.target.blur(); }; }
-  for (const b of ['RBB', 'LBB', 'LAF', 'LPF']) $('#b-' + b).onchange = () => applyPanel();
   window.addEventListener('resize', () => { drawStrip(); drawCompare(); drawOverlay(); });
   overlayRowDrag();
   makeDispDraggable();
