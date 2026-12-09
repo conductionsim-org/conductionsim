@@ -452,8 +452,12 @@ function buildTimeline() {
     const conducted = (aOn, pr) => onsets.push(aOn + vmin + (pr - pr0) / 1000);
     if (sc.rhythm === 'af') { let t = 0.25; while (t < dur) { onsets.push(t); t += rr * (0.65 + 0.7 * rng()); } }
     else if (sc.rhythm === 'afl') { // typical flutter, fixed conduction ratio
-      const cl = sc.flutterCL || 220, ratio = sc.ratio || 2; flutter = { cl };
-      for (let k = 0, t = 0.1; t < dur; k++, t += cl / 1000) if (k % ratio === 0) onsets.push(t + vmin);
+      const cl = sc.flutterCL || 220; flutter = { cl };
+      if (sc.ratios) {   // variable AV conduction: each conducted wave is followed by 1–7 blocked ones (2:1 … 8:1)
+        const R = sc.ratios, wsum = R.reduce((x, r) => x + r[1], 0); let next = 0;
+        for (let k = 0, t = 0.1; t < dur; k++, t += cl / 1000) if (k === next) { onsets.push(t + vmin);
+          let u = rng() * wsum, n = R[0][0]; for (const [r, w] of R) { if ((u -= w) <= 0) { n = r; break; } } next = k + n; }
+      } else { const ratio = sc.ratio || 2; for (let k = 0, t = 0.1; t < dur; k++, t += cl / 1000) if (k % ratio === 0) onsets.push(t + vmin); }
     } else if (sc.rhythm === 'wenck' || sc.rhythm === 'mobitz2' || sc.rhythm === 'avb2') {
       const pp = 60 / (sc.atrialRate || 80); aOnsets = [];
       // Wenckebach 4:3 with decremental PR increments; Mobitz II 3:2 with fixed PR; 2:1 every other P
@@ -1134,6 +1138,7 @@ const DEMOS = {
   lafb: { label: 'Left anterior fascicular block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { LAF: 1 } }, note: 'Anterosuperior LV activated via the posterior fascicle.' },
   af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Rapid firing from the pulmonary-vein sleeves (mostly the left superior PV) breaks up into fibrillatory conduction across remodelled atria; irregular conduction through the AV node.' },
   afl: { label: 'Atrial flutter, 2:1 conduction', sc: { rhythm: 'afl', hr: 136, pr: 160, flutterCL: 220, ratio: 2 }, note: 'Counter-clockwise macro-reentry around the tricuspid annulus (cycle 220 ms, ~270/min); every second flutter wave conducts.' },
+  aflv: { label: 'Atrial flutter, variable conduction', sc: { rhythm: 'afl', hr: 85, pr: 160, flutterCL: 200, ratios: [[2, 30], [3, 18], [4, 26], [5, 8], [6, 8], [7, 4], [8, 6]] }, note: 'The same tricuspid-annulus circuit at 300/min (cycle 200 ms); the AV node conducts anywhere from every 2nd to every 8th flutter wave, so the ventricular rhythm is irregular while the flutter waves march through unchanged.' },
   wenck: { label: 'Second-degree AV block, Mobitz I (Wenckebach)', sc: { rhythm: 'wenck', hr: 60, atrialRate: 80, pr: 180 }, note: 'AV-nodal conduction slows beat by beat (PR 180 → 290 → 340 ms) until one P wave is blocked (4:3).' },
   mobitz2: { label: 'Second-degree AV block, Mobitz II', sc: { rhythm: 'mobitz2', hr: 53, atrialRate: 80, pr: 170 }, note: 'Constant PR; every third P wave fails to conduct (infranodal block, 3:2).' },
   avb2: { label: 'Second-degree AV block, 2:1', sc: { rhythm: 'avb2', hr: 40, atrialRate: 80, pr: 170 }, note: 'Every other P wave is blocked; Mobitz type cannot be told from 2:1 conduction alone.' },
