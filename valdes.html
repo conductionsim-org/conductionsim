@@ -61,7 +61,6 @@ input[type=checkbox]{accent-color:var(--trace);width:18px;height:18px}
 <div class="app">
   <div class="head">
     <h1>Valdés' curves for the 16 orthogonal lead pairs</h1>
-    <p>Each panel plots γ(t) = (<b style="color:var(--a)">A(t)</b>, <b style="color:var(--b)">B(t)</b>, t) from the EKG open in the simulator, for one pair of leads that are perpendicular in the idealized lead geometry.</p>
   </div>
   <div class="tool"><div id="status" role="status">Loading…</div></div>
 </div>
@@ -77,7 +76,6 @@ input[type=checkbox]{accent-color:var(--trace);width:18px;height:18px}
   <div class="grp">
     <select id="win" aria-label="Time window"><option value="qrs" selected>QRS + J zoom</option><option value="full">Whole beat</option></select>
     <button class="btn" id="zo" aria-label="Zoom out">−</button><button class="btn" id="zi" aria-label="Zoom in">+</button>
-    <label class="lbl"><input id="walls" type="checkbox" checked> Wall traces</label>
   </div>
   <span class="hint">Drag: turn · Shift-drag: spin about t · Ctrl/pinch-wheel: zoom</span>
 </div></nav>
@@ -98,11 +96,11 @@ input[type=checkbox]{accent-color:var(--trace);width:18px;height:18px}
 
   <section class="notes">
     <h2>How the curves are built</h2>
-    <p>This page uses the EKG open in the simulator. For an uploaded or sample EKG, that is the median beat of each lead: beats detected across all leads, premature beats left out, the rest averaged and lined up on the QRS. Lining up on the QRS lets leads printed in different columns of a 3×4 sheet be paired even though they were recorded at different moments. For a demonstration, it is one beat of the model's 12-lead EKG.</p>
+    <p>This page uses the EKG open in the simulator.</p>
     <p>Each panel uses the Trivial Representation from Bermejo Valdés (J Electrocardiol 2026): <code>p(t) = (A(t), B(t), t)</code>. The paper used V1 and V6; here the same construction is applied to each of the 16 pairs that are perpendicular in the idealized hexaxial and horizontal-plane geometry.</p>
-    <p>Spinning by θ about the time axis puts <code>A·cosθ + B·sinθ</code> on the vertical axis. When the view is square to the time axis, each panel names the standard lead that vertical axis matches. On a real torso the leads are only roughly perpendicular, so these in-between projections are approximations.</p>
+    <p>Spinning by θ about the time axis puts <code>A·cosθ + B·sinθ</code> on the vertical axis. When the view is square to the time axis, each panel names the standard lead that vertical axis matches.</p>
     <p>Missing limb leads are derived from any two of I, II and III using Einthoven's and Goldberger's equations; those leads are marked "derived".</p>
-    <p>Educational use only. The J region is a fixed window around the end of the QRS, not a diagnosis of early repolarization.</p>
+    <p>Educational use only.</p>
   </section>
 </main>
 

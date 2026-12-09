@@ -171,7 +171,6 @@
   $('#vA').onclick = () => view(0, 0, 0); $('#vB').onclick = () => view(90, 0, 0); $('#vL').onclick = () => view(0, -90, 0); $('#vO').onclick = () => view(0, -34, 20);
   $('#zi').onclick = () => { S.zoom = Math.min(4, S.zoom * 1.2); req(); }; $('#zo').onclick = () => { S.zoom = Math.max(.4, S.zoom / 1.2); req(); };
   $('#win').onchange = e => { S.win = e.target.value; req(); };
-  $('#walls').onchange = e => { S.walls = e.target.checked; req(); };
   let drag = null;
   for (const c of cells) {
     c.cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; c.cv.setPointerCapture(e.pointerId); });
