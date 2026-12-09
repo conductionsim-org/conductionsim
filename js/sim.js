@@ -446,12 +446,13 @@ function shareEKG() {
   const m = S.meas;
   if (m && m.ok && m.med) {
     const L = {}; for (const k of LEADS) if (m.med[k]) L[k] = r4(m.med[k].sig);
-    out = { kind: 'measured', label: S.sampleName ? 'Sample EKG: ' + S.sampleName : 'Uploaded EKG', fs: m.fs, on: m.on, off: m.off, hr: m.hr, qrs: m.qrs, nBeats: m.nBeats, L };
+    out = { kind: 'measured', label: S.sampleName ? 'Sample EKG: ' + S.sampleName : 'Uploaded EKG', fs: m.fs, on: m.on, off: m.off, hr: m.hr, qrs: m.qrs, nBeats: m.nBeats, pr: m.pr, qtc: m.qtc, L };
   } else if (S.sim && S.sim.ecg) {
     const sim = S.sim, a0 = Math.max(0, Math.round((sim.amin != null ? sim.amin : sim.vmin - 200) - 60)), a1 = Math.min(sim.T, Math.round(sim.rmax + 80));
     const L = {}; for (const k of LEADS) { const x = sim.ecg.leads[k]; if (x) L[k] = r4(x.slice(a0, a1)); }
     const d = DEMOS[$('#sel-demo').value];
-    out = { kind: 'model', label: 'Model: ' + (d ? d.label : 'custom scenario'), fs: 1000, on: Math.round(sim.vmin) - a0, off: Math.round(sim.vmax) - a0, hr: (S.scen && S.scen.hr) || 70, qrs: sim.vmax - sim.vmin, nBeats: 1, L };
+    out = { kind: 'model', label: 'Model: ' + (d ? d.label : 'custom scenario'), fs: 1000, on: Math.round(sim.vmin) - a0, off: Math.round(sim.vmax) - a0, hr: (S.scen && S.scen.hr) || 70, qrs: sim.vmax - sim.vmin, nBeats: 1, pr: ['sinus', 'pac', 'wenck', 'mobitz2', 'avb2'].includes(S.scen && S.scen.rhythm) ? (S.scen.pr || 160) : null,
+      qtc: (sim.rmax - sim.vmin) / Math.sqrt(60 / ((S.scen && S.scen.hr) || 70)), L };
   } else return;
   out.t = Date.now();
   try { sessionStorage.setItem('conductionsim-ekg', JSON.stringify(out)); } catch (e) { /* storage unavailable: page 2 shows a prompt */ }
@@ -1126,6 +1127,7 @@ function drawPhosphor() {
   if (pts) {
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const [px, py] of pts) {
+      if (!isFinite(px) || !isFinite(py)) continue;
       const gr = x.createRadialGradient(px, py, 0, px, py, 7);
       gr.addColorStop(0, 'rgba(245,255,235,1)'); gr.addColorStop(0.25, 'rgba(190,255,150,0.9)'); gr.addColorStop(0.6, 'rgba(125,255,58,0.35)'); gr.addColorStop(1, 'rgba(125,255,58,0)');
       x.fillStyle = gr; x.beginPath(); x.arc(px, py, 7, 0, Math.PI * 2); x.fill();

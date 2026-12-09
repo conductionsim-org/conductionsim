@@ -42,7 +42,7 @@
     if (!n) return null;
     const der = fillDerived(L);
     const on = Math.max(0, Math.min(n - 2, Math.round(+o.on || 0))), off = Math.max(on + 1, Math.min(n - 1, Math.round(+o.off || on + 1)));
-    return { fs: +o.fs, n, on, off, L, der, hr: +o.hr || 0, qrs: +o.qrs || 0, nBeats: +o.nBeats || 1, label: String(o.label || 'EKG'), kind: o.kind === 'model' ? 'model' : 'measured' };
+    return { fs: +o.fs, n, on, off, L, der, hr: +o.hr || 0, qrs: +o.qrs || 0, pr: o.pr > 0 ? +o.pr : null, qtc: o.qtc > 0 ? +o.qtc : null, nBeats: +o.nBeats || 1, label: String(o.label || 'EKG'), kind: o.kind === 'model' ? 'model' : 'measured' };
   }
 
   // ------------------------------------------------------------------ view state
@@ -157,8 +157,8 @@
     let amax = 0.5; for (const nm in b.L) for (const v of b.L[nm]) amax = Math.max(amax, Math.abs(v));
     b.amax = Math.ceil(amax * 4) / 4;
     for (const c of cells) { const ds = c.p.filter(p => b.der.has(p)); c.der.textContent = ds.length ? ' · ' + ds.join(', ') + ' derived' : ''; }
-    const what = b.kind === 'model' ? 'model 12-lead beat' : `median of ${b.nBeats} beat${b.nBeats === 1 ? '' : 's'}`;
-    st.innerHTML = `<b>${esc(b.label)}</b> · ${what} · ${Math.round(b.hr)} bpm · QRS ${Math.round(b.qrs)} ms · scale ±${b.amax.toFixed(2)} mV in every panel · <a href="./">Change the EKG in the simulator</a>`;
+    const ms = v => v != null && isFinite(v) ? Math.round(v) + ' ms' : '—';
+    st.innerHTML = `PRI ${ms(b.pr)} · QRSd ${ms(b.qrs)} · QTc ${ms(b.qtc)} · <i>Scaled</i> ±${b.amax.toFixed(2)} mV`;
     req(); drawMedian();
   }
   const medObs = new ResizeObserver(() => drawMedian()); medObs.observe(med);

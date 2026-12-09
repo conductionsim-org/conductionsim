@@ -5,11 +5,11 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Valdés curves · ConductionSim</title>
+<title>Valdés' curves · ConductionSim</title>
 <meta name="description" content="See the 3D Valdés curve (lead A, lead B, time) of the simulator's EKG for all 16 orthogonal lead pairs, rotating together. Runs in your browser.">
 <link rel="canonical" href="https://conductionsim.org/valdes.html">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-<meta property="og:title" content="Valdés curves · ConductionSim"><meta property="og:description" content="See the 3D Valdés curve of the simulator's EKG for all 16 orthogonal lead pairs, rotating together."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/valdes.html"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim">
+<meta property="og:title" content="Valdés' curves · ConductionSim"><meta property="og:description" content="See the 3D Valdés curve of the simulator's EKG for all 16 orthogonal lead pairs, rotating together."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/valdes.html"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim">
 <link rel="stylesheet" href="css/site.css">
 <style>
 :root{--pn2:#1b1c1e;--a:#7fd0ff;--b:#ffb454;--jr:#ff5a4f}
@@ -60,8 +60,8 @@ input[type=checkbox]{accent-color:var(--trace);width:18px;height:18px}
 
 <div class="app">
   <div class="head">
-    <h1>Valdés curves for the 16 orthogonal lead pairs</h1>
-    <p>Each panel plots γ(t) = (<b style="color:var(--a)">A(t)</b>, <b style="color:var(--b)">B(t)</b>, t) from the EKG open in the simulator, for one pair of leads that are perpendicular in the idealized lead geometry. Drag any panel and all sixteen turn together. The slider spins them about the time axis.</p>
+    <h1>Valdés' curves for the 16 orthogonal lead pairs</h1>
+    <p>Each panel plots γ(t) = (<b style="color:var(--a)">A(t)</b>, <b style="color:var(--b)">B(t)</b>, t) from the EKG open in the simulator, for one pair of leads that are perpendicular in the idealized lead geometry.</p>
   </div>
   <div class="tool"><div id="status" role="status">Loading…</div></div>
 </div>
