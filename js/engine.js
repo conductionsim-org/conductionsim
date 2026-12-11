@@ -133,12 +133,17 @@
     const vol = Math.pow(H.A.hv * K, 3);
     const deff2 = 95 * 95; // effective heart-to-limb distance^2 (calibrates limb vs chest amplitude)
     const L = new Float32Array(9 * N * 3);
+    // optional fitted heart orientation R (rotation of the heart about its ventricular centroid). Rotating the sources
+    // by R is the same as keeping them and rotating the torso by R^T: limb-lead dipole axes become the rows of R and
+    // the chest electrodes move to C + R^T (r - C).
+    const R = H.orient || [1, 0, 0, 0, 1, 0, 0, 0, 1], C = H.Cv;
     for (let i = 0; i < N; i++) {
       const w = (H.A.typ[i] >= 4 ? 0.6 : 1.0) * vol;
-      for (let e = 0; e < 3; e++) L[(e * N + i) * 3 + e] = w / deff2;
+      for (let e = 0; e < 3; e++) for (let q = 0; q < 3; q++) L[(e * N + i) * 3 + q] = w / deff2 * R[3 * e + q];
     }
     ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].forEach((nm, k) => {
-      const e = 3 + k, r = H.electrodes[nm];
+      const e = 3 + k, r0 = H.electrodes[nm], d = [r0[0] - C[0], r0[1] - C[1], r0[2] - C[2]];
+      const r = [0, 1, 2].map(j => C[j] + R[j] * d[0] + R[3 + j] * d[1] + R[6 + j] * d[2]);
       for (let i = 0; i < N; i++) {
         const dx = r[0] - pos[3 * i], dy = r[1] - pos[3 * i + 1], dz = r[2] - pos[3 * i + 2];
         const d2 = dx * dx + dy * dy + dz * dz, d3 = d2 * Math.sqrt(d2);
@@ -360,6 +365,21 @@
     return { erW, at, rt, ecg, vmin, vmax, amin: isFinite(amin) ? amin : null, amax: isFinite(amax) ? amax : null, rmax, T };
   }
 
-  const api = { rotMat, create, solve, simulate, forwardECG, recovery, gradients, defaults, erWeights, ER_SEGS, LEADS, CL, K };
+  // heart orientation for ECG fitting: angles in degrees about x (patient left), y (superior), z (anterior)
+  function orientMat(o) {
+    if (!o) return null; const r = d => (d || 0) * Math.PI / 180, a = r(o.x), b = r(o.y), c = r(o.z);
+    const Rx = [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)], Ry = [Math.cos(b), 0, Math.sin(b), 0, 1, 0, -Math.sin(b), 0, Math.cos(b)], Rz = [Math.cos(c), -Math.sin(c), 0, Math.sin(c), Math.cos(c), 0, 0, 0, 1];
+    const mul = (P, Q) => { const m = new Array(9).fill(0); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) m[3 * i + j] += P[3 * i + k] * Q[3 * k + j]; return m; };
+    return mul(Rz, mul(Ry, Rx));
+  }
+  function setOrientation(H, o) {
+    const key = o ? [o.x || 0, o.y || 0, o.z || 0].join(',') : '';
+    if ((H.orientKey || '') === key) return false;
+    H.orient = orientMat(o); H.orientKey = key; precomputeLeadFields(H); return true;
+  }
+  // re-run only the forward model (new orientation) on an existing activation / recovery
+  function reforward(H, r, s) { return forwardECG(H, r.at, r.rt, { T: r.T, dt: 1, gain: (s && s.gain) || H.gain || 1, tauR: s && s.tauR }); }
+
+  const api = { setOrientation, reforward, orientMat, rotMat, create, solve, simulate, forwardECG, recovery, gradients, defaults, erWeights, ER_SEGS, LEADS, CL, K };
   if (typeof module !== 'undefined') module.exports = api; else root.HeartEngine = api;
 })(this);

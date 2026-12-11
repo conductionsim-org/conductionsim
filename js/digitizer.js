@@ -618,6 +618,7 @@
     while (rows.length < layout.rows.length) rows.push(rows.length ? Math.min(M.H - 1, rows[rows.length - 1] + 30 * pxPerMm) : M.H / 2);
     const segs = {}; const debug = { rows, bands: [], cols: [], traces: [] };
     // common time origin: the latest trace start across rows after the calibration pulse (rows are simultaneous)
+    const RW = [];
     for (let r = 0; r < layout.rows.length; r++) {
       const y = rows[r];
       const pitchUp = r ? y - rows[r - 1] : 36 * pxPerMm, pitchDn = r < rows.length - 1 ? rows[r + 1] - y : 36 * pxPerMm;
@@ -637,16 +638,30 @@
       if (!tr) continue;
       // calibration pulse: a plateau >= 6 mm above the baseline lasting 1.5-8 mm within the first/last 30 mm
       const cut = (fromStart) => {
-        const lim = Math.min(tr.length, Math.round(30 * pxPerMm)); let run = 0, end = 0;
+        const lim = Math.min(tr.length, Math.round(30 * pxPerMm)); let run = 0, end = 0, lo = 0, hi = 0;
         for (let k = 0; k < lim; k++) {
           const i = fromStart ? k : tr.length - 1 - k;
-          if (y - tr[i] > 6 * pxPerMm) { run++; } else { if (run >= 1.5 * pxPerMm && run <= 8 * pxPerMm) end = k; run = 0; if (end) break; }
+          // the pulse top is flat (within ~1 mm); a tall QRS complex at the edge of the strip is not
+          if (y - tr[i] > 6 * pxPerMm) { if (!run) { lo = hi = tr[i]; } run++; lo = Math.min(lo, tr[i]); hi = Math.max(hi, tr[i]); }
+          else { if (run >= 1.5 * pxPerMm && run <= 8 * pxPerMm && hi - lo <= 1.2 * pxPerMm) end = k; run = 0; if (end) break; }
         }
         return end ? end + Math.round(1.5 * pxPerMm) : 0;
       };
       const c0 = cut(true), c1 = cut(false);
+      RW.push({ r, y, yTop, yBot, pitchUp, pitchDn, tr, xs, xe, xa: xs + c0, xb: xe - c1 });
+    }
+    // rows are printed on one time axis: a row whose calibration pulse was missed (or whose trace ends early) must not
+    // carry its own time origin, or its leads drift against the others (a 10 mm offset is 400 ms at 25 mm/s).
+    // Common start = latest row start, common end = earliest row end, when the rows differ by less than 15 mm.
+    if (RW.length > 1) {
+      const tol = 15 * pxPerMm, xas = RW.map(q => q.xa), xbs = RW.map(q => q.xb);
+      const XA = Math.max(...xas), XB = Math.min(...xbs);
+      for (const q of RW) { if (XA - q.xa < tol && XA >= q.xs) q.xa = XA; if (q.xb - XB < tol && XB <= q.xe) q.xb = XB; }
+    }
+    for (const q of RW) {
+      const { r, y, yTop, yBot, pitchUp, pitchDn, tr, xs } = q;
       // rows of a standard printout span 10 s (250 mm at 25 mm/s); edge junk must not stretch the lead windows
-      const xa = xs + c0; let xb = xe - c1; const span10 = 10 * speed * pxPerMm; if (xb - xa > span10 * 1.02 && xb - xa < span10 * 1.25) xb = Math.round(xa + span10);
+      const xa = q.xa; let xb = q.xb; const span10 = 10 * speed * pxPerMm; if (xb - xa > span10 * 1.02 && xb - xa < span10 * 1.25) xb = Math.round(xa + span10);
       const names = layout.rows[r];
       const nc = names.length;
       // time base from the horizontal grid period (a rectified photo can be slightly anisotropic)
@@ -698,7 +713,9 @@
       const e = slopeEnergy(s.sig); const edge = Math.round((s.rhythm ? 0.03 : 0.07) * fs); // lead-change tick marks sit at window edges
       for (let i = 0; i < edge && i < e.length; i++) { e[i] = 0; e[e.length - 1 - i] = 0; }
       const sc = pct(e, 0.97) || 1; const w = s.rhythm ? 2 : 1; const o = Math.round(s.t0 * fs);
-      for (let i = 0; i < e.length; i++) { const j = o + i; if (j < 0 || j >= N) continue; E[j] += w * Math.min(4, e[i] / sc); C[j] += w; }
+      // the blanked window edges carry no information: leave them out of the average, or a column boundary shared by
+      // every row dilutes the energy of a beat that falls on it
+      for (let i = edge; i < e.length - edge; i++) { const j = o + i; if (j < 0 || j >= N) continue; E[j] += w * Math.min(4, e[i] / sc); C[j] += w; }
     }
     for (let i = 0; i < N; i++) E[i] = C[i] ? E[i] / C[i] : 0;
     const F = movAvg(E, Math.round(0.08 * fs));

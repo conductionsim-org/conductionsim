@@ -422,6 +422,8 @@ function runScenario(sc, opt) {
   opt = opt || {};
   if (!opt.fromPick) S.ectopic = null;
   S.scen = sc;
+  if (!S.meas) { S.orient = null; S.fitLag = 0; }
+  HE.setOrientation(S.H, S.orient || null);
   const e = toEngine(sc);
   const t0 = performance.now();
   S.sim = HE.simulate(S.H, e);
@@ -467,7 +469,7 @@ function buildTimeline() {
   const rr = 60 / (sc.hr || 70);
   if (S.rec && S.meas && S.meas.ok && S.meas.beatTimes.length) {
     const m = S.meas, off = (m.pre - m.on) / m.fs;
-    onsets = m.beatTimes.map(b => b - off);
+    onsets = m.beatTimes.map(b => b - off - (S.fitLag || 0) / 1000);
     if (sc.rhythm === 'afl') flutter = { cl: 60000 / ((sc.flutter && sc.flutter.rate) || 300) };
     else if (sc.rhythm !== 'af' && m.pBeats && m.pBeats.length >= 2) {
       // P-wave peaks -> SA firing: the model P wave peaks ~(onset offset + 15 ms) after the SA node fires
@@ -834,6 +836,79 @@ async function refineVT(region) {
   return res;
 }
 
+// ---------------------------------------------------------------- model fit to the measured median beat
+// Each candidate model beat is scored by the mean QRS correlation over the 12 leads, with one shared time shift
+// (the recorded QRS onset is only an estimate). The fit chooses (1) the activation: myocardial conduction velocity for
+// conducted beats, or the exit site for VT, and then (2) the heart's orientation in the chest, which varies by
+// about ±30° between people and moves the frontal axis and the precordial transition.
+const FIT_LAGS = [-24, -20, -16, -12, -8, -4, 0, 4, 8, 12, 16, 20, 24];
+function fitWindow() {
+  const m = S.meas, W = Math.round(Math.max(90, Math.min(200, m.qrs || 110))) + 20, out = {};
+  for (const l of LEADS) { const md = m.med[l]; if (!md) continue; const s = md.sig, a = new Float64Array(W + 10);
+    for (let k = -10; k < W; k++) { const x = m.on + k * m.fs / 1000, i = Math.floor(x), f = x - i; a[k + 10] = (s[i] ?? 0) * (1 - f) + (s[i + 1] ?? s[i] ?? 0) * f; }
+    out[l] = a; }
+  return out;
+}
+function fitScore(leads, vmin, M) {
+  let best = { s: -9, lag: 0, per: null };
+  for (const lag of FIT_LAGS) { let s = 0, n = 0; const per = {};
+    for (const l in M) { const a = M[l], L = leads[l], b = new Float64Array(a.length), o = Math.round(vmin) - 10 + lag;
+      for (let k = 0; k < a.length; k++) b[k] = L[o + k] ?? 0; const r = corr(a, b); per[l] = r; s += r; n++; }
+    if (n && s / n > best.s) best = { s: s / n, lag, per }; }
+  return best;
+}
+const yieldUI = () => new Promise(r => setTimeout(r, 0));
+async function fitModel(sc) {
+  const H = S.H, M = fitWindow(); if (!Object.keys(M).length) return null;
+  HE.setOrientation(H, null);
+  const base = Object.assign({}, sc); let best = null, n = 0;
+  const tryAct = async (s, extra) => { const sim = HE.simulate(H, toEngine(s)); const f = fitScore(sim.ecg.leads, sim.vmin, M);
+    if (!best || f.s > best.s) best = Object.assign({ sc: s, sim }, f, extra || {}); if (++n % 4 === 0) await yieldUI(); return f; };
+  let first = null;
+  if (sc.rhythm === 'vt') {
+    const res = await refineVT(sc.vt);       // exit sites inside the ECG-derived region
+    const inReg = res[0];
+    // a coarse search over the whole ventricles; it replaces the region's site only when clearly better
+    const vent = []; for (let i = 0; i < H.N; i++) if (H.A.typ[i] <= 3 && (H.A.endo[i] || H.A.trans[i] < 15)) vent.push(i);
+    const glob = fpsNodes(vent, 36), scored = [];
+    for (let k = 0; k < glob.length; k++) { setStatus(`Fitting the model to your ECG: exit site ${k + 1}/${glob.length}`);
+      const s = Object.assign({}, sc, { focus: [glob[k]] }), sim = HE.simulate(H, toEngine(s)); scored.push({ i: glob[k], score: fitScore(sim.ecg.leads, sim.vmin, M).s }); if (k % 3 === 2) await yieldUI(); }
+    scored.sort((a, b) => b.score - a.score);
+    const regS = await tryAct(Object.assign({}, sc, { focus: [inReg.i] }), { site: inReg.i, inRegion: true }); first = regS.s;
+    if (scored[0].score > regS.s + 0.05) await tryAct(Object.assign({}, sc, { focus: [scored[0].i] }), { site: scored[0].i, inRegion: false });
+  } else {
+    setStatus('Fitting the model to your ECG: conduction velocity…');
+    const cvs = [...new Set([sc.myoCV || 0.6, 0.6, 0.5, 0.42].map(v => +v.toFixed(2)))];
+    for (const cv of cvs) { const f = await tryAct(Object.assign({}, sc, { myoCV: cv === 0.6 ? undefined : cv })); if (first == null) first = f.s; }
+  }
+  // orientation: coarse grid then a finer one around the best; angles beyond ±30° are not allowed and every degree
+  // costs a little, so a rotation is kept only when it buys a real improvement
+  const pen = o => 0.0008 * (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z));
+  let bo = { x: 0, y: 0, z: 0 }, bs = best.s, bv = best.s, bl = best.lag, k = 0;
+  const tryO = async o => { if ([o.x, o.y, o.z].some(v => Math.abs(v) > 30)) return; HE.setOrientation(H, o);
+    const e = HE.reforward(H, best.sim, toEngine(best.sc)), f = fitScore(e.leads, best.sim.vmin, M), v = f.s - pen(o);
+    if (v > bv) { bv = v; bs = f.s; bo = o; bl = f.lag; } if (++k % 6 === 0) { setStatus(`Fitting the model to your ECG: heart orientation (${k})`); await yieldUI(); } };
+  for (const z of [-30, -15, 0, 15, 30]) for (const x of [-30, 0, 30]) for (const y of [-30, 0, 30]) await tryO({ x, y, z });
+  const c0 = Object.assign({}, bo);
+  for (const dz of [-8, 0, 8]) for (const dx of [-15, 0, 15]) for (const dy of [-15, 0, 15]) await tryO({ x: c0.x + dx, y: c0.y + dy, z: c0.z + dz });
+  HE.setOrientation(H, null);
+  return { sc: best.sc, site: best.site, inRegion: best.inRegion, orient: bo, lag: bl, s0: first, s1: best.s, s2: bs };
+}
+function fpsNodes(cand, n) {
+  const H = S.H, pick = [cand[Math.floor(cand.length / 2)]], dm = new Float32Array(cand.length).fill(Infinity);
+  while (pick.length < Math.min(n, cand.length)) { const p = pick[pick.length - 1]; let bi = 0, bd = -1;
+    for (let k = 0; k < cand.length; k++) { const i = cand[k], d = (H.pos[3*i]-H.pos[3*p])**2 + (H.pos[3*i+1]-H.pos[3*p+1])**2 + (H.pos[3*i+2]-H.pos[3*p+2])**2; if (d < dm[k]) dm[k] = d; if (dm[k] > bd) { bd = dm[k]; bi = k; } }
+    pick.push(cand[bi]); }
+  return pick;
+}
+function orientText(o) {
+  const p = [];
+  if (o.z) p.push(`turned ${Math.abs(o.z)}° ${o.z > 0 ? 'counter-clockwise' : 'clockwise'} as seen from the front`);
+  if (o.y) p.push(`apex swung ${Math.abs(o.y)}° ${o.y > 0 ? 'backward' : 'forward'} about the vertical axis`);
+  if (o.x) p.push(`apex tipped ${Math.abs(o.x)}° ${o.x > 0 ? 'backward' : 'forward'}`);
+  return p.length ? p.join('; ') : 'standard orientation kept';
+}
+
 // ---------------------------------------------------------------- ECG upload
 function consentOK() { try { return localStorage.getItem('conductionsim-consent') === '1'; } catch (e) { return !!S.consent; } }
 function askConsent() {
@@ -929,14 +1004,18 @@ async function analyseImage(opts) {
   const sc = out.scenario;
   S.vtCands = [];
   buildTimeline.call(null);
-  if (sc.rhythm === 'vt') {
-    runScenario(Object.assign({}, sc, { rhythm: 'vt', focus: [firstInSegments(sc.vt.segments)] }), { keepTimeline: true });
-    const res = await refineVT(sc.vt);
-    const best = res[0];
+  S.orient = null; S.fitLag = 0; S.fitCV = undefined;
+  if (sc.rhythm === 'vt') runScenario(Object.assign({}, sc, { rhythm: 'vt', focus: [firstInSegments(sc.vt.segments)] }), { keepTimeline: true });
+  const fit = await fitModel(sc);
+  if (fit) {
     const A = S.H.A;
-    out.findings.push({ k: 'Model exit-site match', v: `${IP.SEGNAME[A.seg[best.i]]} (r = ${best.score.toFixed(2)})`, d: 'best of ' + res.length + ' candidate exit sites inside the ECG-derived region; runners-up: ' + S.vtCands.slice(1).map(c => `${IP.SEGNAME[A.seg[c.i]]} (r = ${c.score.toFixed(2)})`).join(', '), ref: 'template matching of QRS morphology, after Sapp et al. 2017' });
-    runScenario(Object.assign({}, sc, { focus: [best.i] }), { keepTimeline: true });
-    setMarkers(S.vtCands.map(c => c.i), [[0.2, 1, 0.9], [0.9, 0.9, 0.9], [0.6, 0.6, 0.6]]);
+    S.orient = fit.orient; S.fitLag = fit.lag; S.fitCV = fit.sc.myoCV;
+    if (sc.rhythm === 'vt') {
+      out.findings.push({ k: 'Model exit-site match', v: `${IP.SEGNAME[A.seg[fit.site]]}${fit.inRegion ? '' : ' (outside the ECG-derived region)'}`, d: fit.inRegion ? 'best of the candidate exit sites inside the ECG-derived region; runners-up: ' + S.vtCands.slice(1).map(c => IP.SEGNAME[A.seg[c.i]]).join(', ') : 'a whole-heart search matched the QRS clearly better than any site inside the ECG-derived region', ref: 'template matching of QRS morphology, after Sapp et al. 2017' });
+      setMarkers(fit.inRegion ? S.vtCands.map(c => c.i) : [fit.site], [[0.2, 1, 0.9], [0.9, 0.9, 0.9], [0.6, 0.6, 0.6]]);
+    } else setMarkers([]);
+    out.findings.push({ k: 'Model fit to your ECG', v: `QRS correlation ${fit.s0.toFixed(2)} → ${fit.s2.toFixed(2)}`, d: `mean over the leads, after fitting ${sc.rhythm === 'vt' ? 'the exit site' : 'ventricular conduction velocity' + (fit.sc.myoCV ? ` (${fit.sc.myoCV} m/s)` : '')} and the heart's orientation in the chest (${orientText(fit.orient)}; the 3D view keeps the standard orientation); recorded beat shifted ${fit.lag} ms against the model` });
+    runScenario(fit.sc, { keepTimeline: true });
   } else { setMarkers([]); runScenario(sc, { keepTimeline: true }); }
   buildTimeline(); S.t = S.timeline.onsets[0] ? Math.max(0, S.timeline.onsets[0] - 0.25) : 0;
   if (!S.sampleName) $('#sel-demo').value = '';
@@ -1001,6 +1080,7 @@ function remeasure() {
   const D = S.dig; if (!D) return;
   const m = DG.measure(D, S.pList ? { pOverride: S.pList } : {}); if (!m.ok) return;
   S.meas = m; const out = IP.interpret(m); S.interp = out; const sc = out.scenario;
+  if (sc.rhythm !== 'vt' && S.fitCV) sc.myoCV = S.fitCV;
   if (sc.rhythm === 'vt') runScenario(Object.assign({}, sc, { focus: [firstInSegments(sc.vt.segments)] }), { keepTimeline: true });
   else { setMarkers([]); runScenario(sc, { keepTimeline: true }); }
   buildTimeline(); drawStrip(); drawOverlay(); renderFindings(); updatePSum();
@@ -1071,7 +1151,7 @@ function drawCompare() {
   const m = S.meas && S.meas.ok ? S.meas : null;
   // amplitude fit of model to measured (single gain)
   let g = 1;
-  if (m) { let num = 0, den = 0; for (const l of LEADS) { const md = m.med[l]; if (!md) continue; for (let k = 0; k < 140; k += 2) { const a = sim.ecg.leads[l][Math.round(sim.vmin) + k] || 0, b = md.sig[m.on + Math.round(k * m.fs / 1000)] || 0; num += a * b; den += a * a; } } if (den) g = Math.max(0.2, Math.min(5, Math.abs(num / den))); }
+  if (m) { let num = 0, den = 0; for (const l of LEADS) { const md = m.med[l]; if (!md) continue; for (let k = 0; k < 140; k += 2) { const a = sim.ecg.leads[l][Math.round(sim.vmin) + k + (S.fitLag || 0)] || 0, b = md.sig[m.on + Math.round(k * m.fs / 1000)] || 0; num += a * b; den += a * a; } } if (den) g = Math.max(0.2, Math.min(5, Math.abs(num / den))); }
   S.cmpGain = g;
   let mx = 0.6; for (const l of LEADS) { const L = sim.ecg.leads[l]; for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 3) mx = Math.max(mx, Math.abs(L[b] * g)); if (m && m.med[l]) for (const v of m.med[l].sig) mx = Math.max(mx, Math.abs(v)); }
   const ys = ch * 0.42 / mx;
@@ -1079,7 +1159,7 @@ function drawCompare() {
     const l = order[r][c]; const ox = c * cw, oy = r * ch + ch / 2;
     x.strokeStyle = 'rgba(255,255,255,.07)'; x.strokeRect(ox + 0.5, r * ch + 0.5, cw - 1, ch - 1);
     x.fillStyle = '#9a9da1'; x.font = '11px system-ui'; x.fillText(l, ox + 5, r * ch + 13);
-    if (m && m.med[l]) { const md = m.med[l].sig; x.strokeStyle = 'rgba(200,205,215,.65)'; x.lineWidth = 1.2; x.beginPath(); let first = true; for (let i = 0; i < md.length; i++) { const tt = (i - m.on) / m.fs * 1000 + sim.vmin; if (tt < t0 || tt > t1) continue; const px = ox + (tt - t0) / span * cw, py = oy - md[i] * ys; first ? x.moveTo(px, py) : x.lineTo(px, py); first = false; } x.stroke(); }
+    if (m && m.med[l]) { const md = m.med[l].sig; x.strokeStyle = 'rgba(200,205,215,.65)'; x.lineWidth = 1.2; x.beginPath(); let first = true; for (let i = 0; i < md.length; i++) { const tt = (i - m.on) / m.fs * 1000 + sim.vmin + (S.fitLag || 0); if (tt < t0 || tt > t1) continue; const px = ox + (tt - t0) / span * cw, py = oy - md[i] * ys; first ? x.moveTo(px, py) : x.lineTo(px, py); first = false; } x.stroke(); }
     const L = sim.ecg.leads[l]; x.strokeStyle = '#3d4145'; x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * g * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
   }
   S.cmpGeom = { t0, span, cw, ch, cols, rows, ys, g, order };
