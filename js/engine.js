@@ -4,9 +4,9 @@
   'use strict';
   const K = 1.5; // model-mm -> real-mm (heart mesh is ~2/3 adult size)
   // classes
-  const CL = { VM: 0, AM: 1, BB: 2, CT: 3, AVN: 4, HIS: 5, RBB: 6, LBB: 7, LAF: 8, LPF: 9, LSF: 10, PRV: 11, PLV: 12, MB: 13, PMJA: 14, PMJR: 15, AIN: 16 };
+  const CL = { VM: 0, AM: 1, BB: 2, CT: 3, AVN: 4, HIS: 5, RBB: 6, LBB: 7, LAF: 8, LPF: 9, LSF: 10, PRV: 11, PLV: 12, MB: 13, PMJA: 14, PMJR: 15, AIN: 16, FP: 17, SP: 18, PIA: 19, FO: 20, PCT: 21 };
   const CS2CL = { 1: CL.AVN, 2: CL.HIS, 3: CL.RBB, 4: CL.LBB, 5: CL.LAF, 6: CL.LPF, 7: CL.LSF, 8: CL.PRV, 9: CL.PLV, 10: CL.MB };
-  const NCL = 17;
+  const NCL = 22;
 
   function defaults() {
     const cv = new Float32Array(NCL), dl = new Float32Array(NCL);
@@ -14,6 +14,13 @@
     cv[CL.AM] = 1.15;   // atrial myocardium
     cv[CL.BB] = 1.8;   // Bachmann's bundle
     cv[CL.CT] = 1.4;   // crista terminalis
+    // atrial preferential pathways (Tretter et al., Heart Rhythm 2026): parallel-aggregated working myocardium, not
+    // insulated tracts, so only moderately faster than the surrounding wall; the fibro-fatty floor of the oval fossa is slow
+    cv[CL.FP] = 1.6;   // fast pathway: superior rim of the oval fossa -> muscular buttress -> AV node
+    cv[CL.SP] = 0.9;   // slow pathway: tricuspid vestibule, cavotricuspid and septal isthmus -> AV node
+    cv[CL.PIA] = 1.15; // posterior interatrial route (posterior rim of the fossa, Waterston's groove)
+    cv[CL.FO] = 0.35;  // floor of the oval fossa (primary septum)
+    cv[CL.PCT] = 1.3;  // pectinate muscles
     cv[CL.AVN] = 1e9; dl[CL.AVN] = 60; // AV nodal delay (set from PR)
     cv[CL.HIS] = 1.5;
     cv[CL.RBB] = 2.0; cv[CL.LBB] = 2.0; cv[CL.LAF] = 2.0; cv[CL.LPF] = 2.0; cv[CL.LSF] = 2.0; cv[CL.MB] = 2.0;
@@ -29,6 +36,11 @@
     const lo = A.lo;
     const pos = new Float32Array(N * 3);
     const key = new Map();
+    // oval fossa floor: septal nodes inside the ellipse given in the asset header (model mm)
+    const fo = new Uint8Array(N);
+    if (A.fossa) { const F = A.fossa;
+      for (let i = 0; i < N; i++) { if (A.typ[i] !== 6) continue; const q = [0, 1, 2].map(k => A.lo[k] + (A.idx[3 * i + k] + 0.5) * A.hv - F.c[k]);
+        const u = (q[0] * F.eV[0] + q[1] * F.eV[1] + q[2] * F.eV[2]) / F.r[0], w = (q[0] * F.eA[0] + q[1] * F.eA[1] + q[2] * F.eA[2]) / F.r[1]; if (u * u + w * w < 1) fo[i] = 1; } }
     for (let i = 0; i < N; i++) {
       const a = A.idx[3 * i], b = A.idx[3 * i + 1], c = A.idx[3 * i + 2];
       pos[3 * i] = (lo[0] + (a + 0.5) * A.hv) * K; pos[3 * i + 1] = (lo[1] + (b + 0.5) * A.hv) * K; pos[3 * i + 2] = (lo[2] + (c + 0.5) * A.hv) * K;
@@ -61,7 +73,8 @@
         const len = hv * Math.sqrt(da * da + db * db + dc * dc);
         let cls = isV(ti) ? CL.VM : CL.AM;
         const f = fastSet.get(i * 100000 + j);
-        if (f === 1) cls = CL.BB; else if (f === 2) cls = CL.CT;
+        if (f === 1) cls = CL.BB; else if (f === 2 || f === 3) cls = CL.CT; else if (f === 4) cls = CL.SP; else if (f === 5) cls = CL.FP; else if (f === 6) cls = CL.PIA; else if (f === 8) cls = CL.PCT;
+        else if (!isV(ti) && fo[i] && fo[j]) cls = CL.FO;
         E.push([i, j, len, cls]);
       }
       nbr.push(Int32Array.from(list));
@@ -316,12 +329,16 @@
       if (s.blocks.LPF) p.cv[CLs.LPF] = 0;
       if (s.blocks.AVN3) p.cv[CLs.AVN] = 0;
     }
+    if (s.cvClass) for (const k in s.cvClass) p.cv[+k] = s.cvClass[k];
     if (s.myoCV) p.cv[CLs.VM] = s.myoCV;
     if (s.retro != null) p.dl[CLs.PMJR] = s.retro;
     p.dl[CLs.AVN] = s.avnDelay != null ? s.avnDelay : 60;
     return p;
   }
 
+  // sinus node: an elongated node along the terminal groove with a crescent of exit sites down the crest and onto the
+  // anterior SVC wall (Tretter et al. 2026; Li et al. 2023); asset pairs [node, delay x10 ms]
+  function sinusSources(H) { const e = H.A.saEx; if (!e || !e.length) return [[H.A.sa, 0]]; return e.map(([n, d]) => [n, d / 10]); }
   function simulate(H, s) {
     const p = baseParams(H, s);
     if (s.rhythm === 'focal' || s.rhythm === 'vt' || s.rhythm === 'chb') {
@@ -330,7 +347,7 @@
       p.cv[H.CL.AVN] = 0;
       const atV = solve(H, p);
       // independent sinus activation of the atria (dissociated)
-      const pa = baseParams(H, s); pa.cv[H.CL.AVN] = 0; pa.sources.push([H.A.sa, 0]);
+      const pa = baseParams(H, s); pa.cv[H.CL.AVN] = 0; for (const x of sinusSources(H)) pa.sources.push(x);
       const atA = solve(H, pa);
       const at = new Float32Array(H.NN).fill(Infinity);
       const atAtr = new Float32Array(H.NN).fill(Infinity);
@@ -339,7 +356,7 @@
       r.atAtr = atAtr; r.dissociated = true;
       return r;
     }
-    p.sources.push([s.rhythm === 'atrial' && s.focus ? s.focus[0] : H.A.sa, 0]);
+    if (s.rhythm === 'atrial' && s.focus) p.sources.push([s.focus[0], 0]); else for (const x of sinusSources(H)) p.sources.push(x);
     const at = solve(H, p);
     return finish(H, s, at);
   }

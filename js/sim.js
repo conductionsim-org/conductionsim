@@ -121,7 +121,7 @@ function initGL() {
   // fast atrial pathways and nodes (SA)
   for (let k = 0; k < A.fast.length; k += 3) { const a = A.fast[k], b = A.fast[k + 1], pa = fpos(a), pb = fpos(b);
     const L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]), n = Math.max(1, Math.round(L / 1.6));
-    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f, pa[2] + (pb[2] - pa[2]) * f); node.push(-1 - (f < 0.5 ? a : b)); size.push(1.8); cls.push(A.fast[k + 2] === 1 ? 20 : 21); } }
+    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f, pa[2] + (pb[2] - pa[2]) * f); node.push(-1 - (f < 0.5 ? a : b)); size.push(FAST_SIZE[A.fast[k + 2]] || 1.8); cls.push(FAST_CLS[A.fast[k + 2]] || 21); } }
   pts.push(H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]); node.push(-1 - A.sa); size.push(5.5); cls.push(22);
   const nP = node.length, ord = [...Array(nP).keys()].sort((a, b) => ((cls[a] === 8 || cls[a] === 9) ? 1 : 0) - ((cls[b] === 8 || cls[b] === 9) ? 1 : 0));
   const P2 = new Float32Array(nP * 3), S2 = new Float32Array(nP), N2 = [], C2 = [];
@@ -139,6 +139,7 @@ function initGL() {
   const mid = arr => arr[Math.floor(arr.length * 0.5)];
   G.labels = [['SA node', [H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]]], ['AV node', [cp[0], cp[1], cp[2]]], ['His bundle', lab[2][1] || mid(lab[2])], ['Left bundle', lab[4][lab[4].length - 1]],
     ['Left anterior fascicle', lab[5][lab[5].length - 1]], ['Left posterior fascicle', lab[6][lab[6].length - 1]], ['Right bundle', mid(lab[3])], ['Moderator band', mid(lab[10])],
+    ...atrialPathLabels(A, H),
     ['Tricuspid annulus (flutter circuit)', 'flAnn'], ['Cavotricuspid isthmus', 'flCTI'],
     ['LSPV', 'pv0'], ['LIPV', 'pv1'], ['RSPV', 'pv2'], ['RIPV', 'pv3'], ['J-wave / early repolarization region', 'er']];
   const box = $('#labels'); box.innerHTML = '';
@@ -185,7 +186,10 @@ function stateColor(tau, at, rt, atrial, out, o) {
   else { const f = Math.min(1, (tau - (rt - 30)) / 90); r = 0.9 + (base[0] - 0.9) * f; g = 0.4 + (base[1] - 0.4) * f; b = 0.15 + (base[2] - 0.15) * f; } // repolarising
   out[o] = r; out[o+1] = g; out[o+2] = b;
 }
-const CS_COL = { 1: [1, 0.55, 0.1], 2: [1, 0.85, 0.15], 3: [0.95, 0.25, 0.3], 4: [0.25, 0.55, 1], 5: [0.2, 0.85, 1], 6: [0.85, 0.35, 1], 7: [0.3, 0.95, 0.5], 8: [0.95, 0.55, 0.55], 9: [0.55, 0.75, 1], 10: [0.95, 0.25, 0.3], 20: [1, 0.9, 0.5], 21: [1, 0.8, 0.4], 22: [1, 1, 0.6] };
+// atrial preferential pathways (asset kinds, Tretter et al. 2026): 1 Bachmann, 2 terminal crest, 3 precaval band,
+// 4 slow pathway (vestibule / isthmus), 5 fast pathway (superior rim -> buttress), 6 posterior interatrial route, 8 pectinates
+const FAST_CLS = { 1: 20, 2: 21, 3: 21, 4: 24, 5: 23, 6: 25, 8: 21 }, FAST_SIZE = { 8: 1.1, 6: 1.4 };
+const CS_COL = { 1: [1, 0.55, 0.1], 2: [1, 0.85, 0.15], 3: [0.95, 0.25, 0.3], 4: [0.25, 0.55, 1], 5: [0.2, 0.85, 1], 6: [0.85, 0.35, 1], 7: [0.3, 0.95, 0.5], 8: [0.95, 0.55, 0.55], 9: [0.55, 0.75, 1], 10: [0.95, 0.25, 0.3], 20: [1, 0.9, 0.5], 21: [1, 0.8, 0.4], 22: [1, 1, 0.6], 23: [0.6, 1, 0.55], 24: [1, 0.6, 0.25], 25: [0.85, 0.75, 0.55] };
 
 // ---------------------------------------------------------------- time mapping
 function modelTimes(t) {
@@ -1061,6 +1065,14 @@ function lowRAFocus() {
   if (S.lowRA != null) return S.lowRA; const H = S.H, A = H.A, av = A.marks.avn.map(v => v * HE.K); let lo = A.sa, by = Infinity;
   for (let i = 0; i < H.N; i++) if (A.typ[i] === 4) { const d = Math.hypot(H.pos[3*i] - av[0], H.pos[3*i+1] - av[1], H.pos[3*i+2] - av[2]); if (d > 12 && d < 30 && H.pos[3*i+1] < by) { by = H.pos[3*i+1]; lo = i; } }
   return (S.lowRA = lo);
+}
+// label positions for the atrial pathways: the middle node of each kind's chain, and the oval fossa centre
+function atrialPathLabels(A, H) {
+  const by = {}; for (let k = 0; k < A.fast.length; k += 3) (by[A.fast[k + 2]] = by[A.fast[k + 2]] || []).push(A.fast[k + 1]);
+  const at = (kind, f) => { const l = by[kind]; if (!l) return null; const n = l[Math.floor(l.length * (f || 0.5))]; return [H.pos[3*n], H.pos[3*n+1], H.pos[3*n+2]]; };
+  const out = [['Bachmann\u2019s bundle', at(1, 0.3)], ['Terminal crest', at(2, 0.55)], ['Precaval band', at(3)], ['Fast pathway', at(5, 0.6)], ['Slow pathway', at(4, 0.5)], ['Posterior interatrial route', at(6)]];
+  if (A.fossa) out.push(['Oval fossa', A.fossa.c.map(v => v * HE.K)]);
+  return out.filter(x => x[1]);
 }
 function firstInSegments(segs) { const A = S.H.A; for (let i = 0; i < S.H.N; i++) if (A.typ[i] <= 3 && A.endo[i] && segs.includes(A.seg[i])) return i; return 0; }
 
