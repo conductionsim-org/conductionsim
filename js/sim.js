@@ -414,6 +414,7 @@ function toEngine(sc) {
   const pr = sc.pr || 160; e.avnDelay = Math.max(15, pr - S.prBase);
   if (sc.rhythm === 'atrial' && !(e.focus && e.focus.length)) e.focus = [sc.atrialFocus === 'lowRA' ? lowRAFocus() : S.H.A.sa];
   if (sc.rhythm === 'junctional') { e.rhythm = 'chb'; const his = S.H.N + 3; e.focus = [his]; }
+  if (sc.rhythm === 'avnrt') e.vaDelay = sc.vaDelay;
   if (sc.rhythm === 'chb' && !(e.focus && e.focus.length)) e.focus = sc.escape === 'ventricular' ? [firstInSegments([22])] : [S.H.N + 3]; // escape focus
   const rr = 60000 / (sc.hr || 70);
   const qt = sc.qt || 400 * Math.sqrt(rr / 1000);
@@ -503,7 +504,7 @@ function buildTimeline() {
     } else if (sc.rhythm === 'chb') {
       aOnsets = []; for (let t = 0.1; t < dur; t += 60 / (sc.atrialRate || 80)) aOnsets.push(t);
       for (let t = 0.35; t < dur; t += rr) onsets.push(t + vmin);
-    } else if (sc.rhythm === 'vt' || sc.rhythm === 'focal' || sc.rhythm === 'junctional') { for (let t = vmin + 0.05; t < dur; t += rr) onsets.push(t); }
+    } else if (sc.rhythm === 'vt' || sc.rhythm === 'focal' || sc.rhythm === 'junctional' || sc.rhythm === 'avnrt') { for (let t = vmin + 0.05; t < dur; t += rr) onsets.push(t); }
     else { aOnsets = []; for (let t = 0.05; t < dur; t += rr) { aOnsets.push(t); conducted(t, pr0); } }
   }
   S.timeline = { dur, onsets, aOnsets, flutter, atrialRR: sc.atrialRate ? 60000 / sc.atrialRate : 60000 / 72 };
@@ -1313,6 +1314,7 @@ const DEMOS = {
   wenck: { label: 'Second-degree AV block, Mobitz I (Wenckebach)', sc: { rhythm: 'wenck', hr: 60, atrialRate: 80, pr: 180 }, note: 'AV-nodal conduction slows beat by beat (PR 180 → 290 → 340 ms) until one P wave is blocked (4:3).' },
   mobitz2: { label: 'Second-degree AV block, Mobitz II', sc: { rhythm: 'mobitz2', hr: 53, atrialRate: 80, pr: 170 }, note: 'Constant PR; every third P wave fails to conduct (infranodal block, 3:2).' },
   avb2: { label: 'Second-degree AV block, 2:1', sc: { rhythm: 'avb2', hr: 40, atrialRate: 80, pr: 170 }, note: 'Every other P wave is blocked; Mobitz type cannot be told from 2:1 conduction alone.' },
+  avnrt: { label: 'AV nodal re-entrant tachycardia (typical, slow–fast)', sc: { rhythm: 'avnrt', hr: 170, vaDelay: 55 }, note: 'Re-entry inside the AV node region: down the slow pathway (along the tricuspid vestibule into the node) and back up the fast pathway (to the top of Koch’s triangle). Each turn activates the ventricles through the His bundle and, almost at once, the atria from the septum, so the inverted P wave hides at the end of the QRS: a pseudo-r′ in V1 and a pseudo-S in II, III and aVF. Regular, narrow and fast (here 170/min).' },
   chb: { label: 'Complete heart block', sc: { rhythm: 'chb', hr: 38, atrialRate: 78, escape: 'junctional' }, note: 'Atria and ventricles beat independently: sinus P waves at 78/min, junctional escape at 38/min.' },
   vt_rvot: { label: 'Outflow-tract VT (RVOT)', sc: { rhythm: 'vt', hr: 170, vtSegs: [23] }, note: 'LBBB-like, inferior axis, late transition (Haqqani 2009).' },
   vt_apex: { label: 'Scar VT, LV apical exit', sc: { rhythm: 'vt', hr: 160, vtSegs: [16, 17] }, note: 'RBBB-like, superior axis, QS V4–V6 (Josephson & Callans 2005).' },

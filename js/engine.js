@@ -339,6 +339,12 @@
   // sinus node: an elongated node along the terminal groove with a crescent of exit sites down the crest and onto the
   // anterior SVC wall (Tretter et al. 2026; Li et al. 2023); asset pairs [node, delay x10 ms]
   function sinusSources(H) { const e = H.A.saEx; if (!e || !e.length) return [[H.A.sa, 0]]; return e.map(([n, d]) => [n, d / 10]); }
+  // atrial exit of the fast pathway: the atrial node nearest the AV-node landmark (apex of Koch's triangle)
+  function avnAtrialNode(H) {
+    if (H._avnA != null) return H._avnA; const m = H.A.marks.avn.map(v => v * K); let b = -1, bd = Infinity;
+    for (let i = 0; i < H.N; i++) { const t = H.A.typ[i]; if (t !== 4 && t !== 6) continue; const d = Math.hypot(H.pos[3*i] - m[0], H.pos[3*i+1] - m[1], H.pos[3*i+2] - m[2]); if (d < bd) { bd = d; b = i; } }
+    return (H._avnA = b);
+  }
   function simulate(H, s) {
     const p = baseParams(H, s);
     if (s.rhythm === 'focal' || s.rhythm === 'vt' || s.rhythm === 'chb') {
@@ -355,6 +361,18 @@
       const r = finish(H, s, at);
       r.atAtr = atAtr; r.dissociated = true;
       return r;
+    }
+    if (s.rhythm === 'avnrt') {
+      // typical (slow-fast) AV nodal re-entry: the circuit turns inside the AV node region, down the slow pathway and up
+      // the fast pathway. Each turn sends the wave down the His bundle to the ventricles and, at nearly the same moment,
+      // back up the fast pathway into the atria from the top of Koch's triangle, so the retrograde P wave falls at the
+      // end of the QRS (pseudo-r' in V1, pseudo-S in II, III, aVF). AV node conduction is cut so the two halves stay apart.
+      p.sources.push([H.N + 3, 0]); p.cv[H.CL.AVN] = 0;
+      const atV = solve(H, p);
+      const pa = baseParams(H, s); pa.cv[H.CL.AVN] = 0; pa.sources.push([avnAtrialNode(H), s.vaDelay != null ? s.vaDelay : 45]);
+      const atA = solve(H, pa), at = new Float32Array(H.NN).fill(Infinity);
+      for (let i = 0; i < H.NN; i++) at[i] = i < H.N && H.A.typ[i] >= 4 ? atA[i] : atV[i];
+      return finish(H, s, at);
     }
     if (s.rhythm === 'atrial' && s.focus) p.sources.push([s.focus[0], 0]); else for (const x of sinusSources(H)) p.sources.push(x);
     const at = solve(H, p);
