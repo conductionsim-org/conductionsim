@@ -46,6 +46,7 @@
 <li>Reyna MA, et al. Digitization and classification of ECG images: the George B. Moody PhysioNet Challenge 2024. <i>Computing in Cardiology</i> 2024.</li>
 <li>Goldberger AL, et al. PhysioBank, PhysioToolkit, and PhysioNet. <i>Circulation</i> 2000;101:e215–e220.</li>
 <li>Bermejo Valdés AJ. Three-dimensional standard electrocardiogram: a first approach based on precordial leads. <i>J Electrocardiol</i> 2025;89:153875.</li>
+<li>Bhardwaj A, Neelapu BC, Rajnala PK, Pal K, Jayaraman S. Atrial repolarization wave: a new approach using spline-based feature engineering and explainable AI for atrial arrhythmia diagnosis. <i>Biomed Eng / Biomed Tech</i> 2026;71:739–752.</li>
 <li>Bermejo Valdés AJ. Unmasking the J-wave: 3D ECG shows terminal depolarization mimicking early repolarization. <i>J Electrocardiol</i> 2026;95:154191.</li>
 </ol>
 
@@ -54,6 +55,7 @@
 <ul>
 <li>Anatomic heart mesh does not model patient-specific anatomy.</li>
 <li>Conduction is isotropic; fiber orientation is ignored.</li>
+<li>Atrial tachycardia is told from sinus tachycardia by the P-wave axis, plus P- and Ta-wave measures compared with published group averages (Bhardwaj 2026), not by a trained classifier. Ta waves are a few tens of microvolts, close to what a scanned tracing can resolve, and a P wave sitting on the previous T wave can still be missed.</li>
 <li>The digitizer stumbles with photo orientation, faded tracings, crinkled paper, and non-standard layouts.</li>
 <li>QRS duration is overestimated in fast ventricular tachyarrhythmias, where QRS and T waves fuse.</li>
 <li>Second- and third-degree AV block are detected less reliably, and P waves hidden inside T waves (2:1 block) are often missed. Check the ▼ markers and add or remove P waves where needed.</li>

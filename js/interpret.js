@@ -51,6 +51,8 @@
     }
     const pCount = m.pBeats ? m.pBeats.length : 0;
     if (m.av) F.push({ k: 'P waves', v: `${pCount} found${m.edited ? ' (edited)' : ''}`, d: m.av.ppMed ? `atrial cycle ${Math.round(m.av.ppMed)} ms (${Math.round(60000 / m.av.ppMed)}/min); ${Math.round(m.av.fracCond * 100)} % of QRS complexes have a P wave 80–480 ms before them${m.av.blocked ? `; ${m.av.blocked} P wave${m.av.blocked > 1 ? 's' : ''} not followed by a QRS` : ''}` : 'no regular atrial activity identified' });
+    if (m.aw && m.aw.pAxis != null && R.organisedP) F.push({ k: 'P-wave axis', v: `${Math.round(m.aw.pAxis)}°`, d: (m.aw.pAxis >= -15 && m.aw.pAxis <= 90 ? 'within the sinus range (0 to +75°)' : 'outside the sinus range: the atria are activated from an ectopic site') + (R.atrialOrigin ? `; ectopic-focus probability ${Math.round(R.atrialOrigin.p * 100)} %` : '') });
+    if (R.organisedP && sc.rhythm !== 'vt') taFinding(m, F);
 
     // --- intraventricular conduction (for conducted rhythms)
     if (sc.rhythm !== 'vt') {
@@ -93,6 +95,50 @@
     if (m.qt) sc.qt = m.qt;
     sc.qrs = qrs;
     return { scenario: sc, findings: F, dx };
+  }
+
+  // Atrial origin of a 1:1 P-wave rhythm. Sinus P waves point down and to the left (frontal axis 0-75°, upright in II).
+  // At fast rates, P and Ta (atrial repolarization) wave measures from lead II also separate sinus from atrial
+  // tachycardia: Bhardwaj et al. 2026 (Biomed Eng 71:739, Table 3, 50 SiT vs 20 AT) found AT to have smaller P waves
+  // (57 vs 96 µV), an earlier P peak (38 vs 50 ms), a larger P duration/amplitude (1.7 vs 1.0 ms/µV), a smaller Ta wave
+  // (29 vs 60 µV) and a much larger Ta duration/amplitude (13.9 vs 4.6 ms/µV). Their classifier (extra trees, 99 %) is
+  // not reproduced; the class means and SDs are used as a naive-Bayes likelihood ratio, halved because the features are
+  // correlated, each capped, and added to the P-axis evidence and a prior favouring sinus (~12 % ectopic).
+  const SIT_AT = {
+    pAmp: [95.66, 42.76, 57.35, 42.92], pPeak: [49.92, 13.97, 38.3, 19], pDurAmp: [1, 0.65, 1.72, 0.98],
+    taAmp: [59.64, 21, 28.9, 23], taDurAmp: [4.61, 2, 13.87, 11]
+  };
+  const gll = (x, mu, sd) => -Math.log(sd) - 0.5 * ((x - mu) / sd) ** 2;
+  function atrialOrigin(m) {
+    const aw = m.aw; if (!aw || !aw.main) return null;
+    const L = aw.leads.II || aw.main, why = []; let llr = -2.0, feat = null;
+    if (aw.pAxis != null) {
+      const ax = aw.pAxis, normal = ax >= -15 && ax <= 90;
+      if (normal) llr -= 1.0; else { llr += 3.0; why.push(`P axis ${Math.round(ax)}° (sinus 0 to +75°)`); }
+    } else if (aw.leads.II) { if (aw.leads.II.pAmp < 0) { llr += 2.5; why.push('inverted P in II'); } }
+    if (m.hr >= 100 && L.pAmp > 0) {
+      const x = { pAmp: L.pAmp, pPeak: L.pPeak, pDurAmp: L.pDur / L.pAmp };
+      if (L.ta) { x.taAmp = L.ta.amp; x.taDurAmp = L.ta.durAmp; }
+      let f = 0; feat = {};
+      for (const k in x) { const [a, b, c, d] = SIT_AT[k], v = Math.max(-1.2, Math.min(1.2, gll(x[k], c, d) - gll(x[k], a, b))); feat[k] = v; f += v; }
+      llr += 0.5 * f;
+      if (f > 1) why.push(`P${L.ta ? '/Ta' : ''} wave measures closer to atrial than to sinus tachycardia`);
+    }
+    const p = 1 / (1 + Math.exp(-llr));
+    return { p, llr, ectopic: p > 0.5, axis: aw.pAxis, why: why.join('; ') || 'P axis and shape within the sinus range', feat };
+  }
+  // Ta wave finding: rate-related PR and ST depression that follow one arc are atrial repolarization, not ischaemia
+  // (Bhardwaj et al. 2026; Sapin et al. 1991)
+  function taFinding(m, F) {
+    const aw = m.aw, L = aw && (aw.leads.II || aw.main); if (!L || !L.ta) return;
+    const ta = L.ta, f1 = v => Math.round(v);
+    let d = `reconstructed under the QRS with a cubic spline through the PR and ST segments: amplitude ${f1(ta.amp)} µV (P ${f1(Math.abs(L.pAmp))} µV), duration ${f1(ta.dur)} ms (P ${f1(L.pDur)} ms), peak ${f1(ta.peak)} ms after the end of P`;
+    const prDep = ta.curve.length ? (ta.curve.find(c => c[0] >= m.on - Math.round(0.012 * m.fs)) || ta.curve[0]) : null;
+    const prDev = prDep ? (prDep[1] - ta.base) * 1000 : 0;
+    const arc = ta.stAt60 < -40 && Math.sign(L.pAmp) > 0 && prDev < -0.3 * Math.abs(ta.stAt60);
+    if (m.hr < 95 && !arc) return;   // at normal rates the Ta wave is hidden and the estimate adds nothing
+    if (arc) d += `. ST depression at J+60 ms (${f1(ta.stAt60)} µV in ${aw.leads.II ? 'II' : 'the P lead'}) continues the PR-segment depression on one arc: consistent with atrial repolarization rather than ischaemia, especially at fast rates`;
+    F.push({ k: 'Atrial repolarization (Ta)', v: m.hr >= 95 ? 'Ta wave visible in the PR and ST segments' : 'Ta wave estimate (usually hidden at normal rates)', d, ref: 'Bhardwaj et al., Biomed Eng 2026;71:739' });
   }
 
   // Rhythm from beat-level features. dx is a coarse class (sinus, 1avb, pac, af, afl, 2avb, 3avb, junctional, other);
@@ -144,6 +190,12 @@
       if (pacs >= 1) return Object.assign(out, { dx: 'pac', rhythm: 'sinus', label: `Sinus ${hrTxt} with premature atrial complex${pacs > 1 ? 'es' : ''} (${pacs})`, detail: 'early narrow beats preceded by an atrial wave, followed by a non-compensatory pause', sc: { pacs } });
       if (m.pr != null && m.pr > 200) return Object.assign(out, { dx: '1avb', rhythm: 'sinus', label: `Sinus ${hrTxt} with first-degree AV block`, detail: `PR ${Math.round(m.pr)} ms (> 200 ms), every P wave conducted` });
       const sa = irr >= 0.08 && m.rrCV > 0.06;
+      const ao = atrialOrigin(m);
+      if (ao) out.atrialOrigin = ao;
+      if (ao && ao.ectopic && !sa) {
+        const tach = m.hr > 100;
+        return Object.assign(out, { dx: tach ? 'at' : 'ear', rhythm: 'atrial', label: tach ? 'Atrial tachycardia (ectopic atrial focus)' : 'Ectopic atrial rhythm', detail: `every QRS is preceded by a P wave of non-sinus origin: ${ao.why}; estimated probability of an ectopic focus ${Math.round(ao.p * 100)} %`, ref: 'P-wave axis; P and Ta features after Bhardwaj et al. 2026' });
+      }
       return Object.assign(out, { dx: 'sinus', rhythm: 'sinus', label: sa ? 'Sinus arrhythmia' : `Sinus ${hrTxt}`, detail: 'a P wave with a constant PR interval precedes each QRS' });
     }
     // 4. no organised P waves

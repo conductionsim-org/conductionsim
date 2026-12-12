@@ -408,11 +408,15 @@ function toEngine(sc) {
   const conducted = ['af', 'sinus', 'afl', 'wenck', 'mobitz2', 'avb2', 'pac'];
   const e = { rhythm: conducted.includes(sc.rhythm) ? 'sinus' : sc.rhythm, blocks: sc.blocks || {}, myoCV: sc.myoCV, focus: sc.focus };
   const pr = sc.pr || 160; e.avnDelay = Math.max(15, pr - S.prBase);
+  if (sc.rhythm === 'atrial' && !(e.focus && e.focus.length)) e.focus = [sc.atrialFocus === 'lowRA' ? lowRAFocus() : S.H.A.sa];
   if (sc.rhythm === 'junctional') { e.rhythm = 'chb'; const his = S.H.N + 3; e.focus = [his]; }
   if (sc.rhythm === 'chb' && !(e.focus && e.focus.length)) e.focus = sc.escape === 'ventricular' ? [firstInSegments([22])] : [S.H.N + 3]; // escape focus
   const rr = 60000 / (sc.hr || 70);
   const qt = sc.qt || 400 * Math.sqrt(rr / 1000);
   e.repol = { apdV: Math.max(150, 270 + (qt - S.qtBase)) };
+  // atrial APD shortens with rate: the Ta wave lasts ~310 ms in AV block at atrial rates near 75/min and ~240 ms in
+  // sinus tachycardia at ~110/min, with its peak ~170 ms after the end of P (Bhardwaj et al. 2026, their ref. 27)
+  if (!['af', 'afl'].includes(sc.rhythm)) { const ar = sc.atrialRate || sc.hr || 70; e.repol.apdA = Math.max(150, Math.min(260, 240 - 1.8 * (ar - 75))); }
   e.retro = sc.retro;
   if (sc.er) e.er = sc.er;
   return e;
@@ -877,6 +881,7 @@ async function fitModel(sc) {
     const regS = await tryAct(Object.assign({}, sc, { focus: [inReg.i] }), { site: inReg.i, inRegion: true }); first = regS.s;
     if (scored[0].score > regS.s + 0.05) await tryAct(Object.assign({}, sc, { focus: [scored[0].i] }), { site: scored[0].i, inRegion: false });
   } else {
+    if (sc.rhythm === 'atrial') { const fA = await fitAtrialFocus(sc); if (fA) { sc = Object.assign({}, sc, { focus: [fA.i] }); S.atrialFit = fA; } }
     setStatus('Fitting the model to your ECG: conduction velocity…');
     const cvs = [...new Set([sc.myoCV || 0.6, 0.6, 0.5, 0.42].map(v => +v.toFixed(2)))];
     for (const cv of cvs) { const f = await tryAct(Object.assign({}, sc, { myoCV: cv === 0.6 ? undefined : cv })); if (first == null) first = f.s; }
@@ -893,6 +898,33 @@ async function fitModel(sc) {
   for (const dz of [-8, 0, 8]) for (const dx of [-15, 0, 15]) for (const dy of [-15, 0, 15]) await tryO({ x: c0.x + dx, y: c0.y + dy, z: c0.z + dz });
   HE.setOrientation(H, null);
   return { sc: best.sc, site: best.site, inRegion: best.inRegion, orient: bo, lag: bl, s0: first, s1: best.s, s2: bs };
+}
+// remove the straight line between the window ends (a P wave at a fast rate sits on the slope of the previous T wave)
+function detrend(a) { const n = a.length, k = Math.max(1, Math.round(n / 10)); let a0 = 0, a1 = 0; for (let i = 0; i < k; i++) { a0 += a[i]; a1 += a[n - 1 - i]; } a0 /= k; a1 /= k; const o = new Float64Array(n); for (let i = 0; i < n; i++) o[i] = a[i] - (a0 + (a1 - a0) * i / (n - 1)); return o; }
+// ectopic atrial focus: the atrial site whose simulated P wave best matches the recorded one (12-lead P correlation)
+async function fitAtrialFocus(sc) {
+  const m = S.meas, L = m.aw && (m.aw.leads.II || m.aw.main); if (!L) return null;
+  const H = S.H, n0 = L.pOn - Math.round(0.01 * m.fs), n1 = L.pOff + Math.round(0.02 * m.fs), W = Math.round((n1 - n0) / m.fs * 1000), M = {};
+  for (const l of LEADS) { const md = m.med[l]; if (!md) continue; const a = new Float64Array(W); for (let k = 0; k < W; k++) a[k] = md.sig[Math.round(n0 + k * m.fs / 1000)] ?? 0; M[l] = detrend(a); }
+  const atr = []; for (let i = 0; i < H.N; i++) if (H.A.typ[i] === 4 || H.A.typ[i] === 5) atr.push(i);
+  // the previous beat's T wave under the P wave is added from the same simulation, one cycle later
+  const RR = Math.round(m.rrMed || 800);
+  const res = [], done = new Set();
+  const evalSite = async (i, k, nT) => {
+    if (done.has(i)) return; done.add(i);
+    if (k % 4 === 0) { setStatus(`Fitting the model to your ECG: atrial focus ${k + 1}/${nT}`); await yieldUI(); }
+    const sim = HE.simulate(H, toEngine(Object.assign({}, sc, { rhythm: 'atrial', focus: [i] })));
+    let best = -9; for (const lag of [-20, -12, -6, 0, 6, 12, 20]) { let s2 = 0, n = 0; for (const l in M) { const a = M[l], Lm = sim.ecg.leads[l], b = new Float64Array(a.length); for (let q = 0; q < a.length; q++) { const t = q - 10 + lag; b[q] = (Lm[t] ?? 0) + (Lm[t + RR] ?? 0); } s2 += corr(a, detrend(b)); n++; } best = Math.max(best, s2 / n); }
+    res.push({ i, score: best });
+  };
+  // coarse: sinus node, low right atrium and 30 sites spread over both atria; then 12 sites within 20 mm of the best
+  const coarse = [H.A.sa, lowRAFocus()].concat(fpsNodes(atr, 30));
+  for (let k = 0; k < coarse.length; k++) await evalSite(coarse[k], k, coarse.length + 12);
+  res.sort((a, b) => b.score - a.score);
+  const b0 = res[0].i, near = atr.filter(i => Math.hypot(H.pos[3*i] - H.pos[3*b0], H.pos[3*i+1] - H.pos[3*b0+1], H.pos[3*i+2] - H.pos[3*b0+2]) < 20);
+  if (near.length > 1) { const loc = fpsNodes(near, 12); for (let k = 0; k < loc.length; k++) await evalSite(loc[k], coarse.length + k, coarse.length + 12); }
+  const sa = res.find(r => r.i === H.A.sa); res.sort((a, b) => b.score - a.score);
+  return { i: res[0].i, score: res[0].score, saScore: sa.score };
 }
 function fpsNodes(cand, n) {
   const H = S.H, pick = [cand[Math.floor(cand.length / 2)]], dm = new Float32Array(cand.length).fill(Infinity);
@@ -1004,7 +1036,7 @@ async function analyseImage(opts) {
   const sc = out.scenario;
   S.vtCands = [];
   buildTimeline.call(null);
-  S.orient = null; S.fitLag = 0; S.fitCV = undefined;
+  S.orient = null; S.fitLag = 0; S.fitCV = undefined; S.atrialFit = null;
   if (sc.rhythm === 'vt') runScenario(Object.assign({}, sc, { rhythm: 'vt', focus: [firstInSegments(sc.vt.segments)] }), { keepTimeline: true });
   const fit = await fitModel(sc);
   if (fit) {
@@ -1014,6 +1046,8 @@ async function analyseImage(opts) {
       out.findings.push({ k: 'Model exit-site match', v: `${IP.SEGNAME[A.seg[fit.site]]}${fit.inRegion ? '' : ' (outside the ECG-derived region)'}`, d: fit.inRegion ? 'best of the candidate exit sites inside the ECG-derived region; runners-up: ' + S.vtCands.slice(1).map(c => IP.SEGNAME[A.seg[c.i]]).join(', ') : 'a whole-heart search matched the QRS clearly better than any site inside the ECG-derived region', ref: 'template matching of QRS morphology, after Sapp et al. 2017' });
       setMarkers(fit.inRegion ? S.vtCands.map(c => c.i) : [fit.site], [[0.2, 1, 0.9], [0.9, 0.9, 0.9], [0.6, 0.6, 0.6]]);
     } else setMarkers([]);
+    if (S.atrialFit && fit.sc.rhythm === 'atrial') { const A2 = S.H.A, fa = S.atrialFit, ra = A2.typ[fa.i] === 4 ? 'right' : 'left', y = S.H.pos[3 * fa.i + 1], ys = S.H.pos[3 * A2.sa + 1];
+      out.findings.push({ k: 'Model atrial focus', v: `${ra} atrium, ${y < ys - 25 ? 'low' : y < ys - 10 ? 'mid' : 'high'}`, d: `atrial site whose simulated P wave best matches yours (P correlation ${fa.score.toFixed(2)}; sinus node ${fa.saScore.toFixed(2)})` }); }
     out.findings.push({ k: 'Model fit to your ECG', v: `QRS correlation ${fit.s0.toFixed(2)} → ${fit.s2.toFixed(2)}`, d: `mean over the leads, after fitting ${sc.rhythm === 'vt' ? 'the exit site' : 'ventricular conduction velocity' + (fit.sc.myoCV ? ` (${fit.sc.myoCV} m/s)` : '')} and the heart's orientation in the chest (${orientText(fit.orient)}; the 3D view keeps the standard orientation); recorded beat shifted ${fit.lag} ms against the model` });
     runScenario(fit.sc, { keepTimeline: true });
   } else { setMarkers([]); runScenario(sc, { keepTimeline: true }); }
@@ -1021,6 +1055,12 @@ async function analyseImage(opts) {
   if (!S.sampleName) $('#sel-demo').value = '';
   setStatus((S.sampleName ? 'Sample ECG (' + S.sampleName + '): ' : '') + (sc.lowQuality ? 'Low tracing quality — check the overlay. ' : '') + `Analysed ${D.layout} layout · ${D.pxPerMm.toFixed(2)} px/mm (${D.calNote}) · ${m.nBeats} beats. Check the overlay; drag blue row lines if a lead is mis-traced.`);
   drawOverlay(); showTab('ecg'); updatePSum();
+}
+// low right atrium near the coronary sinus ostium: the lowest right-atrial node 12-30 mm from the AV node
+function lowRAFocus() {
+  if (S.lowRA != null) return S.lowRA; const H = S.H, A = H.A, av = A.marks.avn.map(v => v * HE.K); let lo = A.sa, by = Infinity;
+  for (let i = 0; i < H.N; i++) if (A.typ[i] === 4) { const d = Math.hypot(H.pos[3*i] - av[0], H.pos[3*i+1] - av[1], H.pos[3*i+2] - av[2]); if (d > 12 && d < 30 && H.pos[3*i+1] < by) { by = H.pos[3*i+1]; lo = i; } }
+  return (S.lowRA = lo);
 }
 function firstInSegments(segs) { const A = S.H.A; for (let i = 0; i < S.H.N; i++) if (A.typ[i] <= 3 && A.endo[i] && segs.includes(A.seg[i])) return i; return 0; }
 
@@ -1081,6 +1121,7 @@ function remeasure() {
   const m = DG.measure(D, S.pList ? { pOverride: S.pList } : {}); if (!m.ok) return;
   S.meas = m; const out = IP.interpret(m); S.interp = out; const sc = out.scenario;
   if (sc.rhythm !== 'vt' && S.fitCV) sc.myoCV = S.fitCV;
+  if (sc.rhythm === 'atrial' && S.atrialFit) sc.focus = [S.atrialFit.i];
   if (sc.rhythm === 'vt') runScenario(Object.assign({}, sc, { focus: [firstInSegments(sc.vt.segments)] }), { keepTimeline: true });
   else { setMarkers([]); runScenario(sc, { keepTimeline: true }); }
   buildTimeline(); drawStrip(); drawOverlay(); renderFindings(); updatePSum();
@@ -1254,6 +1295,7 @@ const DEMOS = {
   lafb: { label: 'Left anterior fascicular block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { LAF: 1 } }, note: 'Anterosuperior LV activated via the posterior fascicle.' },
   af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Rapid firing from the pulmonary-vein sleeves (mostly the left superior PV) breaks up into fibrillatory conduction across remodelled atria; irregular conduction through the AV node.' },
   afl: { label: 'Atrial flutter, 2:1 conduction', sc: { rhythm: 'afl', hr: 136, pr: 160, flutterCL: 220, ratio: 2 }, note: 'Counter-clockwise macro-reentry around the tricuspid annulus (cycle 220 ms, ~270/min); every second flutter wave conducts.' },
+  eat: { label: 'Atrial tachycardia, low right atrial focus', sc: { rhythm: 'atrial', hr: 140, pr: 130, atrialFocus: 'lowRA' }, note: 'An ectopic focus low in the right atrium, near the coronary sinus ostium, activates the atria from below: P waves are inverted in II, III and aVF (superior P axis). Each P wave is followed by its atrial repolarization (Ta) wave of opposite sign, which at this rate reaches into the PR and ST segments (Bhardwaj et al. 2026).' },
   er: { label: 'Early repolarization (inferolateral J waves)', sc: { rhythm: 'sinus', hr: 54, pr: 160, er: { region: 'inferolateral', notch: 0.1, apdShort: 40 } }, note: 'Phase-1 notch (Ito) in patches of inferior and lateral LV epicardium gives J waves in II, aVF, I, aVL and V5–V6; the same patches lose their action-potential dome and repolarize ~40 ms early, leaving steep repolarization gradients at their borders. Activation is unchanged (Zhang et al., JACC EP 2017).' },
   aflv: { label: 'Atrial flutter, variable conduction', sc: { rhythm: 'afl', hr: 85, pr: 160, flutterCL: 200, ratios: [[2, 30], [3, 18], [4, 26], [5, 8], [6, 8], [7, 4], [8, 6]] }, note: 'The same tricuspid-annulus circuit at 300/min (cycle 200 ms); the AV node conducts anywhere from every 2nd to every 8th flutter wave, so the ventricular rhythm is irregular while the flutter waves march through unchanged.' },
   wenck: { label: 'Second-degree AV block, Mobitz I (Wenckebach)', sc: { rhythm: 'wenck', hr: 60, atrialRate: 80, pr: 180 }, note: 'AV-nodal conduction slows beat by beat (PR 180 → 290 → 340 ms) until one P wave is blocked (4:3).' },

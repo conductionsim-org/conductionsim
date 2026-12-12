@@ -1086,14 +1086,69 @@
       }
     }
     const qtc = qt ? qt / Math.sqrt(rrMed / 1000) : null;
+    const aw = atrialWaves(med, on, off, pr, fs, qt, qrs, onOff);
     const tPol = {}; for (const nm of names) { const m = med[nm].sig; let s = 0; for (let j = off + Math.round(0.05 * fs); j < Math.min(n, off + Math.round(0.3 * fs)); j++) s += m[j]; tPol[nm] = s; }
     // per-beat QRS width (from the energy envelope) to separate narrow premature beats from ventricular ones
     const qrsBeat = beats.map(b => (b.off - b.on) / fs * 1000); const eMed = medianOf(beats.map(b => b.e));
     return {
       ok: true, hr, rr, rrMed, rrCV, beatTimes, beats: beats.map((b, k) => ({ t: b.c / fs, on: b.on / fs, off: b.off / fs, qrs: qrsBeat[k], pr: AV.perBeat[k].pr, p: AV.perBeat[k].t, e: b.e / (eMed || 1) })),
-      med, pre, post, fs, on, off, qrs, area, amp, axis, jw, pr, pPresent, pAmp, qt, qtc, tPol, nBeats: beatTimes.length,
+      med, pre, post, fs, on, off, qrs, area, amp, axis, jw, pr, pPresent, pAmp, aw, qt, qtc, tPol, nBeats: beatTimes.length,
       pBeats, quality: AT ? AT.quality : null, atrial: AT ? { dbg: AT.dbg, spec: AT.spec, hidden: AT.hidden, pol: AT.pol, tAmp: AT.tAmp, noise: AT.noise, lead: AT.primaryLead, onOff: AT.onOff } : null, av: AV, edited: !!opt.pOverride
     };
+  }
+
+  // ---- atrial waves on the median beat: P wave measures and the atrial repolarization (Ta) wave, after Bhardwaj et al.
+  // 2026 (Biomed Eng 71:739). The Ta wave is the atria's T wave: opposite in polarity to P, about a third of its
+  // amplitude and 2-3 times its duration, so it runs from the end of P under the QRS into the ST segment. It cannot be
+  // seen under the QRS; a natural cubic spline through equidistant points of the PR and ST segments rebuilds it (the
+  // paper's best interpolant). It is visible mainly at fast rates, when the PR and ST segments sag.
+  function natSpline(xs, ys) {
+    const n = xs.length, h = [], al = new Array(n).fill(0), l = new Array(n).fill(1), mu = new Array(n).fill(0), z = new Array(n).fill(0), c = new Array(n).fill(0), b = [], d = [];
+    for (let i = 0; i < n - 1; i++) h.push(xs[i + 1] - xs[i]);
+    for (let i = 1; i < n - 1; i++) al[i] = 3 / h[i] * (ys[i + 1] - ys[i]) - 3 / h[i - 1] * (ys[i] - ys[i - 1]);
+    for (let i = 1; i < n - 1; i++) { l[i] = 2 * (xs[i + 1] - xs[i - 1]) - h[i - 1] * mu[i - 1]; mu[i] = h[i] / l[i]; z[i] = (al[i] - h[i - 1] * z[i - 1]) / l[i]; }
+    for (let k = n - 2; k >= 0; k--) { c[k] = z[k] - mu[k] * c[k + 1]; b[k] = (ys[k + 1] - ys[k]) / h[k] - h[k] * (c[k + 1] + 2 * c[k]) / 3; d[k] = (c[k + 1] - c[k]) / (3 * h[k]); }
+    return x => { let i = 0; while (i < n - 2 && x > xs[i + 1]) i++; const t = x - xs[i]; return ys[i] + b[i] * t + c[i] * t * t + d[i] * t * t * t; };
+  }
+  function atrialWaves(med, on, off, pr, fs, qt, qrs, onOff) {
+    if (!pr || pr < 60) return null;
+    const ms = v => Math.round(v * fs / 1000), out = { leads: {} };
+    for (const nm of ['II', 'I', 'aVF', 'III', 'aVL', 'aVR', 'V1']) {
+      const mb = med[nm]; if (!mb) continue; const s = mb.sig, n = s.length;
+      const pOn = on - ms(pr); if (pOn - ms(12) < 0) continue;
+      let base = 0; for (let j = pOn - ms(12); j <= pOn; j++) base += s[j]; base /= ms(12) + 1;
+      // P peak and P offset (back within 15 % of the peak)
+      // search near the reader's P marker (P onset + onOff): at fast rates the P wave rides on the previous T wave
+      const mk = pOn + (onOff || ms(45)), a0 = Math.max(pOn + ms(5), mk - ms(30)), a1 = Math.min(on - ms(20), mk + ms(30));
+      let pk = mk, pv = 0; for (let j = a0; j < a1; j++) if (Math.abs(s[j] - base) > Math.abs(pv)) { pv = s[j] - base; pk = j; }
+      if (!pv) continue;
+      let pOff = on - ms(10); for (let j = pk; j < on - ms(10); j++) if (Math.sign(s[j] - base) !== Math.sign(pv) || Math.abs(s[j] - base) < 0.15 * Math.abs(pv)) { pOff = j; break; }
+      let pArea = 0; for (let j = pOn; j <= pOff; j++) pArea += s[j] - base; pArea /= fs;      // mV·s
+      const L = { pAmp: pv * 1000, pDur: (pOff - pOn) / fs * 1000, pPeak: (pk - pOn) / fs * 1000, pArea: pArea * 1e6 };
+      // spline anchors every 10 ms: PR segment (P offset to 10 ms before the QRS) and early ST segment (J+40 ms to before
+      // the T upstroke: at most J+100 ms, and no later than a third of the way from J to the end of T)
+      const st = 10, X = [], Y = [];
+      for (let j = pOff; j <= on - ms(10); j += ms(st)) { X.push(j); Y.push(s[j] - base); }
+      const nPR = X.length, stEnd = Math.min(off + ms(100), qt && qrs ? off + ms((qt - qrs) / 3) : off + ms(80), n - 1);
+      for (let j = off + ms(40); j <= stEnd; j += ms(st)) { X.push(j); Y.push(s[j] - base); }
+      if (nPR >= 2 && X.length - nPR >= 2) {
+        const f = natSpline(X, Y), sg = -Math.sign(pv); let tk = pOff, tv = 0, tOff = X[X.length - 1];
+        for (let j = pOff; j <= X[X.length - 1]; j++) { const v = f(j); if (v * sg > tv * sg) { tv = v; tk = j; } }
+        for (let j = tk; j <= X[X.length - 1]; j++) if (f(j) * sg <= 0) { tOff = j; break; }
+        const amp = Math.abs(tv) * 1000;                                              // µV
+        if (tv * sg > 0 && amp >= 8) {
+          const dur = (tOff - pOff) / fs * 1000, area = amp * dur / 2;
+          L.ta = { amp, peak: (tk - pOff) / fs * 1000, dur, area, durAmp: dur / amp, areaDur: area / dur, r21: (tOff - tk) / Math.max(1, tk - pOff), onset: pOff, peakAt: tk, offset: tOff, curve: X.map((x, q) => [x, Y[q] + base]), base, stAt60: (s[Math.min(n - 1, off + ms(60))] - base) * 1000 };
+        }
+      }
+      L.pOn = pOn; L.pOff = pOff; L.base = base; out.leads[nm] = L;
+    }
+    const g = nm => out.leads[nm] ? out.leads[nm].pArea : null;
+    const I = g('I') ?? (g('aVL') != null && g('aVR') != null ? g('aVL') - g('aVR') : null), F = g('aVF') ?? (g('II') != null && g('III') != null ? (g('II') + g('III')) / 2 : null);
+    if (I != null && F != null && (I || F)) out.pAxis = Math.atan2(F, I) * 180 / Math.PI;
+    const d = Object.values(out.leads).map(q => q.pDur); if (d.length >= 3) out.pDisp = Math.max(...d) - Math.min(...d);
+    out.main = out.leads.II || out.leads.I || out.leads.aVF || null;
+    return Object.keys(out.leads).length ? out : null;
   }
 
   // legacy single-lead detector kept for callers outside the reader
