@@ -47,7 +47,6 @@ input[type=checkbox]{accent-color:var(--trace);width:18px;height:18px}
 .pan{padding:18px 0}.pan h2{font-size:20px;margin:0 0 8px}
 .box{position:relative;background:var(--pn);border:1px solid var(--ln);border-radius:8px}
 #med{display:block;width:100%;height:280px}
-.notes{columns:2 380px;column-gap:36px;color:var(--mu);padding:6px 0 30px}.notes p,.notes li{color:#c5c8cb;font-size:15px}.notes h2{font-size:20px;margin:0 0 8px;color:var(--ink);column-span:all}
 @media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pan{padding:18px 0}.pan h2{font-size:20px;margin:0 0 8px}}
 @media(max-width:760px){.rail{top:0;position:static}}
 </style>
@@ -94,13 +93,6 @@ input[type=checkbox]{accent-color:var(--trace);width:18px;height:18px}
     <div class="box"><canvas id="med" aria-label="Median beat of each of the 12 leads"></canvas></div>
   </section>
 
-  <section class="notes">
-    <h2>How the curves are built</h2>
-    <p>This page uses the EKG open in the simulator.</p>
-    <p>Each panel uses the Trivial Representation from Bermejo Valdés (J Electrocardiol 2026): <code>p(t) = (A(t), B(t), t)</code>. The paper used V1 and V6; here the same construction is applied to each of the 16 pairs that are perpendicular in the idealized hexaxial and horizontal-plane geometry.</p>
-    <p>Spinning by θ about the time axis puts <code>A·cosθ + B·sinθ</code> on the vertical axis. When the view is square to the time axis, each panel names the standard lead that vertical axis matches.</p>
-    <p>Missing limb leads are derived from any two of I, II and III using Einthoven's and Goldberger's equations; those leads are marked "derived".</p>
-  </section>
 </main>
 
 <footer class="site"><div class="wrap">
