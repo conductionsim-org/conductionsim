@@ -140,7 +140,7 @@ function initGL() {
   G.labels = [['SA node', [H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]]], ['AV node', [cp[0], cp[1], cp[2]]], ['His bundle', lab[2][1] || mid(lab[2])], ['Left bundle', lab[4][lab[4].length - 1]],
     ['Left anterior fascicle', lab[5][lab[5].length - 1]], ['Left posterior fascicle', lab[6][lab[6].length - 1]], ['Right bundle', mid(lab[3])], ['Moderator band', mid(lab[10])],
     ...atrialPathLabels(A, H),
-    ['Tricuspid annulus (flutter circuit)', 'flAnn'], ['Cavotricuspid isthmus', 'flCTI'],
+    ['Flutter circuit', 'flAnn'], ['Cavotricuspid isthmus', 'flCTI'],
     ['LSPV', 'pv0'], ['LIPV', 'pv1'], ['RSPV', 'pv2'], ['RIPV', 'pv3'], ['J-wave / early repolarization region', 'er']];
   const box = $('#labels'); box.innerHTML = '';
   G.labelEls = G.labels.map(([t]) => { const d = document.createElement('div'); d.className = 'lab'; d.textContent = t; box.appendChild(d); return d; });
@@ -510,99 +510,66 @@ function buildTimeline() {
   S.timeline = { dur, onsets, aOnsets, flutter, atrialRR: sc.atrialRate ? 60000 / sc.atrialRate : 60000 / 72 };
   renderBeatTicks();
 }
-// eigenvector of the smallest eigenvalue of a symmetric 3x3 matrix (Jacobi rotations)
-function smallestEig(m) {
-  const a = m.map(r => r.slice()), V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  for (let it = 0; it < 50; it++) {
-    let p = 0, q = 1; if (Math.abs(a[0][2]) > Math.abs(a[p][q])) { p = 0; q = 2; } if (Math.abs(a[1][2]) > Math.abs(a[p][q])) { p = 1; q = 2; }
-    if (Math.abs(a[p][q]) < 1e-9) break;
-    const th = 0.5 * Math.atan2(2 * a[p][q], a[q][q] - a[p][p]), c = Math.cos(th), s = Math.sin(th);
-    for (let k = 0; k < 3; k++) { const akp = a[k][p], akq = a[k][q]; a[k][p] = c * akp - s * akq; a[k][q] = s * akp + c * akq; }
-    for (let k = 0; k < 3; k++) { const apk = a[p][k], aqk = a[q][k]; a[p][k] = c * apk - s * aqk; a[q][k] = s * apk + c * aqk; }
-    for (let k = 0; k < 3; k++) { const vkp = V[k][p], vkq = V[k][q]; V[k][p] = c * vkp - s * vkq; V[k][q] = s * vkp + c * vkq; }
-  }
-  let j = 0; for (let k = 1; k < 3; k++) if (a[k][k] < a[j][j]) j = k;
-  const v = [V[0][j], V[1][j], V[2][j]], l = Math.hypot(...v) || 1; return v.map(x => x / l);
-}
-// Typical (counter-clockwise) atrial flutter: macro-reentry around the tricuspid annulus.
-// Seen from the ventricle (LAO), the wave ascends the interatrial septum, crosses the RA roof, descends the
-// lateral wall and returns through the cavotricuspid isthmus (CTI), where conduction is slowest.
-// The annulus ring is the set of right-atrial/septal voxels touching the right ventricle; every other RA voxel
-// takes the time of its nearest ring point plus passive spread. The LA follows from the septum.
+// Typical (counter-clockwise) atrial flutter: macro-reentry in the right atrium around the tricuspid annulus, routed
+// along the drawn preferential pathways (Tretter et al. 2026). Seen from the ventricle (LAO) the wave crosses the roof
+// in front of the superior caval vein along the precaval band, descends the lateral wall on the terminal crest, runs
+// through the cavotricuspid isthmus and septal vestibule on the slow pathway (where conduction is slowest), and climbs
+// the septum on the fast pathway back to the precaval band. Each limb's share of the cycle follows its length and
+// conduction velocity; t = 0 is where the wave leaves the isthmus at the AV node end. The rest of the RA follows its
+// nearest circuit point plus spread through working myocardium; the LA follows from Bachmann's bundle.
 // Returns per-node activation offset (ms) within the flutter cycle; S.flMap.ring holds the circuit for drawing.
 function flutterMap() {
   const TL = S.timeline; if (S.flMap && S.flMap.cl === TL.flutter.cl) return S.flMap.off;
-  const H = S.H, A = H.A, N = H.N, cl = TL.flutter.cl, P = H.pos, sim = S.simP || S.sim;
-  const shp = A.shp, key = new Map();
-  for (let i = 0; i < N; i++) key.set((A.idx[3*i] * shp[1] + A.idx[3*i+1]) * shp[2] + A.idx[3*i+2], i);
-  const nb = (i, r, fn) => { const a = A.idx[3*i], b = A.idx[3*i+1], c = A.idx[3*i+2];
-    for (let da = -r; da <= r; da++) for (let db = -r; db <= r; db++) for (let dc = -r; dc <= r; dc++) {
-      if (!da && !db && !dc) continue; const j = key.get(((a + da) * shp[1] + b + db) * shp[2] + c + dc); if (j !== undefined) fn(j, Math.hypot(da, db, dc)); } };
-  const isRA = i => A.typ[i] === 4 || A.typ[i] === 6, isRVside = i => A.typ[i] === 2 || A.typ[i] === 3;
-  // 1. annulus ring
-  const ring = [];
-  for (let i = 0; i < N; i++) if (isRA(i)) { let hit = false; nb(i, 2, j => { if (isRVside(j)) hit = true; }); if (hit) ring.push(i); }
-  const cen = list => { const c = [0, 0, 0]; for (const i of list) { c[0] += P[3*i]; c[1] += P[3*i+1]; c[2] += P[3*i+2]; } return c.map(v => v / Math.max(1, list.length)); };
-  const all = f => { const l = []; for (let i = 0; i < N; i++) if (f(i)) l.push(i); return l; };
-  const C = cen(ring), rv = cen(all(i => A.typ[i] === 2)), ias = cen(all(i => A.typ[i] === 6));
-  // annulus plane = best-fit plane of the RA/RV junction (smallest principal axis), oriented toward the RV
-  const Mc = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-  for (const i of ring) { const v = [P[3*i] - C[0], P[3*i+1] - C[1], P[3*i+2] - C[2]]; for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) Mc[r][q] += v[r] * v[q]; }
-  let n = smallestEig(Mc); if (n[0] * (rv[0] - C[0]) + n[1] * (rv[1] - C[1]) + n[2] * (rv[2] - C[2]) < 0) n = n.map(v => -v);
-  const proj = v => { const d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]; const w = [v[0] - d * n[0], v[1] - d * n[1], v[2] - d * n[2]]; const l = Math.hypot(...w) || 1; return w.map(x => x / l); };
-  const r0 = proj([ias[0] - C[0], ias[1] - C[1], ias[2] - C[2]]);
-  let r1 = [n[1] * r0[2] - n[2] * r0[1], n[2] * r0[0] - n[0] * r0[2], n[0] * r0[1] - n[1] * r0[0]];
-  if (r1[1] < 0) r1 = r1.map(v => -v);           // propagation is superior (ascending) on the septum
-  const ang = v => Math.atan2(v[0] * r1[0] + v[1] * r1[1] + v[2] * r1[2], v[0] * r0[0] + v[1] * r0[1] + v[2] * r0[2]);
-  // 2. time around the circuit: slow conduction in the CTI (inferior sector), the wave exits the isthmus at t = 0
-  const phCTI = ang(proj([0, -1, 0])), NB = 720, wt = new Float64Array(NB);
-  const dAng = (x, y) => { let d = x - y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
-  const start = phCTI + 0.8;                       // CTI exit, septal side of the isthmus
-  let tot = 0; for (let k = 0; k < NB; k++) { const ph = start + k * 2 * Math.PI / NB; wt[k] = Math.abs(dAng(ph, phCTI)) < 0.8 ? 2.4 : 1; tot += wt[k]; }
-  const cum = new Float64Array(NB + 1); for (let k = 0; k < NB; k++) cum[k + 1] = cum[k] + wt[k] / tot * cl;
-  const tAt = ph => { let u = dAng(ph, start); if (u < 0) u += 2 * Math.PI; const f = u / (2 * Math.PI) * NB, k = Math.min(NB - 1, Math.floor(f)); return cum[k] + (f - k) * (cum[k + 1] - cum[k]); };
-  // 3. ring times, then passive spread over the rest of the RA (nearest ring point by path length)
-  const off = new Float32Array(N).fill(NaN), dist = new Float32Array(N).fill(Infinity), src = new Int32Array(N).fill(-1);
-  const heap = [];
+  const H = S.H, A = H.A, N = H.N, cl = TL.flutter.cl, P = H.pos, sim = S.simP || S.sim, cv = HE.defaults().cv, CLs = HE.CL;
+  const chain = {}; for (let k = 0; k < A.fast.length; k += 3) { const c = A.fast[k + 2]; (chain[c] = chain[c] || [A.fast[k]]).push(A.fast[k + 1]); }
+  const d3 = (i, j) => Math.hypot(P[3*i] - P[3*j], P[3*i+1] - P[3*j+1], P[3*i+2] - P[3*j+2]);
+  // limbs in circuit order, each oriented to start where the previous one ended
+  const limbs = [[5, CLs.FP], [3, CLs.CT], [2, CLs.CT], [4, CLs.SP]];
+  const path = [], pv = [];
+  for (const [kind, c] of limbs) {
+    let l = (chain[kind] || []).slice(); if (!l.length) continue;
+    if (path.length && d3(l[l.length - 1], path[path.length - 1]) < d3(l[0], path[path.length - 1])) l.reverse();
+    // fast pathway starts at the AV-node end (its septal, inferior end)
+    if (!path.length && P[3*l[0]+1] > P[3*l[l.length-1]+1]) l.reverse();
+    for (const i of l) { if (path.length && path[path.length - 1] === i) continue; path.push(i); pv.push(cv[c]); }
+  }
+  const off = new Float32Array(N).fill(NaN);
+  if (path.length < 4) { S.flMap = { cl, off: off.fill(0), ring: null }; return S.flMap.off; }
+  // time along the closed loop: length / velocity per step, scaled to the cycle length
+  const nP = path.length, step = [];
+  let tot = 0; for (let k = 0; k < nP; k++) { const j = (k + 1) % nP, s = d3(path[k], path[j]) / Math.min(pv[k], pv[j]); step.push(s); tot += s; }
+  const tP = [0]; for (let k = 1; k < nP; k++) tP.push(tP[k - 1] + step[k - 1] / tot * cl);
+  // rest of the RA (and septum): nearest circuit point by path length, plus spread at working-myocardium speed
+  const isRA = i => A.typ[i] === 4 || A.typ[i] === 6;
+  const dist = new Float32Array(N).fill(Infinity), src = new Int32Array(N).fill(-1), heap = [];
   const push = (d, i) => { heap.push([d, i]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
-  for (const i of ring) { off[i] = tAt(ang([P[3*i] - C[0], P[3*i+1] - C[1], P[3*i+2] - C[2]])); dist[i] = 0; src[i] = i; push(0, i); }
-  const hv = A.hv * 1.5;
+  path.forEach((i, k) => { off[i] = tP[k]; dist[i] = 0; src[i] = k; push(0, i); });
+  const shp = A.shp, key = new Map();
+  for (let i = 0; i < N; i++) key.set((A.idx[3*i] * shp[1] + A.idx[3*i+1]) * shp[2] + A.idx[3*i+2], i);
   while (heap.length) { const [d, i] = pop(); if (d > dist[i]) continue;
-    nb(i, 1, (j, l) => { if (!isRA(j)) return; const nd = d + l * hv; if (nd < dist[j]) { dist[j] = nd; src[j] = src[i]; push(nd, j); } }); }
-  // every RA/septal voxel follows the circuit by its own angle around the annulus axis (so the rotation is continuous
-  // where the voxel annulus has gaps), plus passive spread delay away from the annulus
-  for (let i = 0; i < N; i++) if (isRA(i) && isNaN(off[i])) off[i] = tAt(ang([P[3*i] - C[0], P[3*i+1] - C[1], P[3*i+2] - C[2]])) + (isFinite(dist[i]) ? dist[i] / 2.0 : 20);
-  // 4. left atrium: driven from the septum/Bachmann's bundle (the ring point nearest the interatrial septum)
-  let best = ring[0], bd = Infinity; for (const i of ring) { const d = (P[3*i] - ias[0]) ** 2 + (P[3*i+1] - ias[1]) ** 2 + (P[3*i+2] - ias[2]) ** 2; if (d < bd) { bd = d; best = i; } }
-  let laMin = Infinity; for (let i = 0; i < N; i++) if (A.typ[i] === 5 && isFinite(sim.at[i])) laMin = Math.min(laMin, sim.at[i]);
-  for (let i = 0; i < N; i++) if (A.typ[i] >= 4 && isNaN(off[i])) off[i] = off[best] + 25 + (isFinite(sim.at[i]) && isFinite(laMin) ? sim.at[i] - laMin : 40);
-  // circuit polyline for the overlay: ring points ordered by time, thinned
-  // closed circuit for the overlay: annulus radius per angle (median of ring voxels, gaps interpolated)
-  const NA = 72, rad = new Array(NA).fill(null), hgt = [];
-  const byA = Array.from({ length: NA }, () => []);
-  for (const i of ring) { const v = [P[3*i] - C[0], P[3*i+1] - C[1], P[3*i+2] - C[2]]; const a = ang(v); const k = ((Math.round((a + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA;
-    byA[k].push(Math.hypot(v[0] * r0[0] + v[1] * r0[1] + v[2] * r0[2], v[0] * r1[0] + v[1] * r1[1] + v[2] * r1[2])); hgt.push(v[0] * n[0] + v[1] * n[1] + v[2] * n[2]); }
-  byA.forEach((l, k) => { if (l.length) { l.sort((x, y) => x - y); rad[k] = l[l.length >> 1]; } });
-  const known = rad.map((r, k) => r != null ? k : -1).filter(k => k >= 0);
-  for (let k = 0; k < NA; k++) if (rad[k] == null && known.length) { let pk = known[0], nk = known[0];
-    for (const q of known) { if (q < k) pk = q; } for (const q of known.slice().reverse()) { if (q > k) nk = q; }
-    if (pk >= k) pk = known[known.length - 1]; if (nk <= k) nk = known[0];
-    const span = ((nk - pk) + NA) % NA || NA, f = (((k - pk) + NA) % NA) / span; rad[k] = rad[pk] * (1 - f) + rad[nk] * f; }
-  hgt.sort((x, y) => x - y); const h0 = hgt[hgt.length >> 1] || 0;
-  // smooth the radius profile around the circle (no kinks), then place dots evenly by arc length
-  let rs = rad.map(r => r || 15);
-  for (let pass = 0; pass < 3; pass++) rs = rs.map((_, k) => { let sm = 0; for (let d = -4; d <= 4; d++) sm += rs[(k + d + NA) % NA]; return sm / 9; });
-  const radAt = a => { const f = ((a + Math.PI) / (2 * Math.PI) * NA % NA + NA) % NA, k = Math.floor(f), u = f - k; return rs[k] * (1 - u) + rs[(k + 1) % NA] * u; };
-  const pAt = a => { const R = radAt(a), ca = Math.cos(a) * R, sa = Math.sin(a) * R;
-    return [C[0] + r0[0] * ca + r1[0] * sa + n[0] * h0, C[1] + r0[1] * ca + r1[1] * sa + n[1] * h0, C[2] + r0[2] * ca + r1[2] * sa + n[2] * h0]; };
-  const ND = 720, angs = [], arc = [0]; let prev = pAt(-Math.PI);
-  for (let k = 0; k <= ND; k++) { const a = -Math.PI + k * 2 * Math.PI / ND, q = pAt(a); angs.push(a); if (k) arc.push(arc[k - 1] + Math.hypot(q[0] - prev[0], q[1] - prev[1], q[2] - prev[2])); prev = q; }
-  const total = arc[ND], NP = 110, pts = [], ptsT = [];
-  for (let m = 0, k = 0; m < NP; m++) { const target = m * total / NP; while (k < ND && arc[k + 1] < target) k++;
-    const u = (target - arc[k]) / Math.max(1e-9, arc[k + 1] - arc[k]), a = angs[k] + u * (angs[k + 1] - angs[k]); pts.push(pAt(a)); ptsT.push(tAt(a)); }
-  const cti = []; for (const i of ring) if (Math.abs(dAng(ang([P[3*i] - C[0], P[3*i+1] - C[1], P[3*i+2] - C[2]]), phCTI)) < 0.35) cti.push(i);
-  S.flMap = { cl, off, ring: pts, ringT: ptsT, ringAll: ring, ctiPos: cen(cti), annPos: C, n, r0, r1 }; return off;
+    const a = A.idx[3*i], b = A.idx[3*i+1], c = A.idx[3*i+2];
+    for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) for (let dc = -1; dc <= 1; dc++) {
+      if (!da && !db && !dc) continue; const j = key.get(((a + da) * shp[1] + b + db) * shp[2] + c + dc);
+      if (j === undefined || !isRA(j)) continue; const nd = d + Math.hypot(da, db, dc) * A.hv * HE.K; if (nd < dist[j]) { dist[j] = nd; src[j] = src[i]; push(nd, j); } } }
+  const vAM = cv[CLs.AM];
+  for (let i = 0; i < N; i++) if (isRA(i) && isNaN(off[i])) off[i] = isFinite(dist[i]) ? tP[src[i]] + dist[i] / vAM : 0;
+  // left atrium: from the RA end of Bachmann's bundle, keeping the sinus-rhythm spread pattern of the LA
+  const bb = chain[1] || [], pset = new Set(path);
+  let b0 = bb.length ? bb.reduce((m, i) => (isRA(i) && (!isRA(m) || dist[i] < dist[m]) ? i : m), bb[0]) : path[0];
+  if (!isFinite(off[b0])) b0 = path[0];
+  for (let i = 0; i < N; i++) if (A.typ[i] >= 4 && isNaN(off[i])) off[i] = off[b0] + (isFinite(sim.at[i]) && isFinite(sim.at[b0]) ? Math.max(5, sim.at[i] - sim.at[b0]) : 40);
+  // overlay: the loop smoothed and resampled evenly by arc length
+  const raw = path.map(i => [P[3*i], P[3*i+1], P[3*i+2]]);
+  let sm = raw; for (let pass = 0; pass < 3; pass++) sm = sm.map((_, k) => { const q = [0, 0, 0]; for (let d = -2; d <= 2; d++) { const r = sm[(k + d + nP) % nP]; q[0] += r[0]; q[1] += r[1]; q[2] += r[2]; } return q.map(v => v / 5); });
+  const arc = [0]; for (let k = 1; k <= nP; k++) { const a = sm[k - 1], b = sm[k % nP]; arc.push(arc[k - 1] + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); }
+  const tAll = tP.concat([cl]), NPt = 110, pts = [], ptsT = [];
+  for (let m = 0, k = 0; m < NPt; m++) { const target = m * arc[nP] / NPt; while (k < nP - 1 && arc[k + 1] < target) k++;
+    const u = (target - arc[k]) / Math.max(1e-9, arc[k + 1] - arc[k]), a = sm[k], b = sm[(k + 1) % nP];
+    pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]); ptsT.push(tAll[k] + (tAll[k + 1] - tAll[k]) * u); }
+  const cen = l => { const c = [0, 0, 0]; for (const q of l) { c[0] += q[0]; c[1] += q[1]; c[2] += q[2]; } return c.map(v => v / Math.max(1, l.length)); };
+  const sp = chain[4] || [], cti = sp.length ? [P[3*sp[Math.floor(sp.length * 0.2)]], P[3*sp[Math.floor(sp.length * 0.2)]+1], P[3*sp[Math.floor(sp.length * 0.2)]+2]] : null;
+  S.flMap = { cl, off, ring: pts, ringT: ptsT, path, annPos: cen(raw), ctiPos: cti }; return off;
 }
 // colour for an atrial node in flutter: a narrow wavefront with an excitable gap behind it, or a phase map
 function flutterColor(t, offI, cl, out, o) {
