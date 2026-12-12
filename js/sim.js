@@ -1303,7 +1303,7 @@ function scenarioFromPanel() {
 const DEMOS = {
   normal: { label: 'Normal sinus rhythm', sc: { rhythm: 'sinus', hr: 68, pr: 160 }, note: 'SA node → atria (Bachmann’s bundle) → AV node delay → His → bundle branches → Purkinje. Earliest LV activation mid-septum, latest posterobasal LV (Durrer; Kloosterman 2025).' },
   avb1: { label: 'First-degree AV block', sc: { rhythm: 'sinus', hr: 64, pr: 280 }, note: 'Prolonged AV-nodal delay (PR 280 ms); ventricular sequence unchanged.' },
-  lbbb: { label: 'Left bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 } }, note: 'LV activated across the septum from the right; posterolateral wall last (Sundar et al.).' },
+  lbbb: { label: 'Left bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 } }, note: 'LV activated across the septum from the right; posterolateral wall last (Ponnusamy et al.).' },
   rbbb: { label: 'Right bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { RBB: 1 } }, note: 'RV free wall activated late through septal myocardium.' },
   lafb: { label: 'Left anterior fascicular block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { LAF: 1 } }, note: 'Anterosuperior LV activated via the posterior fascicle.' },
   af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Rapid firing from the pulmonary-vein sleeves (mostly the left superior PV) breaks up into fibrillatory conduction across remodelled atria; irregular conduction through the AV node.' },

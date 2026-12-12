@@ -1,6 +1,6 @@
 // Rule-based interpretation of measured 12-lead features -> conduction scenario for the 3D model.
 // Criteria follow the uploaded literature (Josephson & Callans 2005; Haqqani 2009; Sapp 2017;
-// Sundar et al. LBBB review; Boulakia 2009; Kloosterman 2025).
+// Ponnusamy et al. LBBB review; Boulakia 2009; Kloosterman 2025).
 (function (root) {
   'use strict';
   const SEGNAME = { 1: 'basal anterior', 2: 'basal anteroseptal', 3: 'basal inferoseptal', 4: 'basal inferior', 5: 'basal inferolateral', 6: 'basal anterolateral',
@@ -66,7 +66,7 @@
         if (lbbb) {
           sc.blocks.LBB = 1;
           const strict = qrs >= 130 && ((amp.I && amp.I.extrema > 0) || (amp.aVL && amp.aVL.extrema > 0) || (amp.V5 && amp.V5.extrema > 0) || (amp.V6 && amp.V6.extrema > 0));
-          F.push({ k: 'Conduction', v: 'Left bundle branch block', d: `QS/rS in V1 with broad positive I/V6 and no septal q${strict ? '; QRS ≥130 ms with mid-QRS notching (Strauss criteria met)' : ''}. LV activated through the septum from the right (transseptal ~40 ms), posterolateral wall last.`, ref: 'Sundar et al., LBBB-associated cardiomyopathy review' });
+          F.push({ k: 'Conduction', v: 'Left bundle branch block', d: `QS/rS in V1 with broad positive I/V6 and no septal q${strict ? '; QRS ≥130 ms with mid-QRS notching (Strauss criteria met)' : ''}. LV activated through the septum from the right (transseptal ~40 ms), posterolateral wall last.`, ref: 'Ponnusamy et al., LBBB-associated cardiomyopathy review' });
         } else if (rbbb) {
           sc.blocks.RBB = 1;
           F.push({ k: 'Conduction', v: 'Right bundle branch block', d: 'terminal positive forces in V1 with terminal S in I/V6: RV activated late via the septum and working myocardium' });

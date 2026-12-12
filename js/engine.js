@@ -23,8 +23,12 @@
     cv[CL.PCT] = 1.3;  // pectinate muscles
     cv[CL.AVN] = 1e9; dl[CL.AVN] = 60; // AV nodal delay (set from PR)
     cv[CL.HIS] = 1.5;
-    cv[CL.RBB] = 2.0; cv[CL.LBB] = 2.0; cv[CL.LAF] = 2.0; cv[CL.LPF] = 2.0; cv[CL.LSF] = 2.0; cv[CL.MB] = 2.0;
-    cv[CL.PRV] = 2.5; cv[CL.PLV] = 2.5; // Purkinje ~2-3 m/s (Ijiri 2008)
+    // bundle branches and fascicles 3 m/s, Purkinje 2.5 m/s: set so the model matches activation timing measured in human
+    // hearts - His-to-ventricle 41 ms (normal human HV 35-55 ms); left septum first, left free wall within ~8 ms and the
+    // right ventricle 10 ms after the onset of left ventricular activation (Durrer et al., Circulation 1970, 7 isolated
+    // human hearts: three LV endocardial areas at 0-5 ms, RV 5-10 ms later, posterobasal LV last)
+    cv[CL.RBB] = 3.0; cv[CL.LBB] = 3.0; cv[CL.LAF] = 3.0; cv[CL.LPF] = 3.0; cv[CL.LSF] = 3.0; cv[CL.MB] = 3.0;
+    cv[CL.PRV] = 2.5; cv[CL.PLV] = 2.5;
     cv[CL.PMJA] = 1e9; dl[CL.PMJA] = 3;  // antegrade Purkinje-muscle junction delay
     cv[CL.PMJR] = 1e9; dl[CL.PMJR] = 45; // limited retrograde Purkinje engagement (source-sink mismatch)  // retrograde (muscle->Purkinje)
     cv[CL.AIN] = 1e9; dl[CL.AIN] = 0;
@@ -217,8 +221,9 @@
     return g;
   }
 
-  // Repolarisation: RT = AT + APD with apico-basal (Kloosterman 2025, Meijborg 2014), transmural (Boulakia 2009)
-  // and activation-dependent (electrotonic) heterogeneity.
+  // Repolarisation: RT = AT + APD with apico-basal and right-left gradients, a monotonic transmural gradient with no
+  // late midmural layer, and an inverse activation-recovery relation - all as measured in human hearts (Ramanathan 2006,
+  // ECG imaging in healthy adults; Opthof 2017, isolated normal human hearts; Kloosterman 2025)
   function recovery(H, at, p) {
     const { N, A } = H;
     const rt = new Float32Array(N).fill(Infinity);
