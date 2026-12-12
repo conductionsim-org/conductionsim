@@ -512,26 +512,69 @@ function buildTimeline() {
 }
 // Typical (counter-clockwise) atrial flutter: macro-reentry in the right atrium around the tricuspid annulus, routed
 // along the drawn preferential pathways (Tretter et al. 2026). Seen from the ventricle (LAO) the wave crosses the roof
-// in front of the superior caval vein along the precaval band, descends the lateral wall on the terminal crest, runs
-// through the cavotricuspid isthmus and septal vestibule on the slow pathway (where conduction is slowest), and climbs
-// the septum on the fast pathway back to the precaval band. Each limb's share of the cycle follows its length and
-// conduction velocity; t = 0 is where the wave leaves the isthmus at the AV node end. The rest of the RA follows its
-// nearest circuit point plus spread through working myocardium; the LA follows from Bachmann's bundle.
-// Returns per-node activation offset (ms) within the flutter cycle; S.flMap.ring holds the circuit for drawing.
+// in front of the superior caval vein along the precaval band, descends the pectinated lateral wall in front of the
+// terminal crest (the crest itself acts as a line of conduction block in flutter), runs through the cavotricuspid
+// isthmus and septal vestibule on the slow pathway (where conduction is slowest), and climbs the septum on the fast
+// pathway back to the precaval band. Each limb's share of the cycle follows its length and conduction velocity;
+// t = 0 is where the wave leaves the isthmus at the AV node end. The rest of the RA follows its nearest circuit point
+// plus spread through working myocardium; the LA follows from Bachmann's bundle.
 function flutterMap() {
   const TL = S.timeline; if (S.flMap && S.flMap.cl === TL.flutter.cl) return S.flMap.off;
   const H = S.H, A = H.A, N = H.N, cl = TL.flutter.cl, P = H.pos, sim = S.simP || S.sim, cv = HE.defaults().cv, CLs = HE.CL;
-  const chain = {}; for (let k = 0; k < A.fast.length; k += 3) { const c = A.fast[k + 2]; (chain[c] = chain[c] || [A.fast[k]]).push(A.fast[k + 1]); }
+  const chain = {}, pec = new Set(), crest = new Set();
+  for (let k = 0; k < A.fast.length; k += 3) { const a = A.fast[k], b = A.fast[k + 1], c = A.fast[k + 2];
+    if (c === 8) { pec.add(a); pec.add(b); } else (chain[c] = chain[c] || [a]).push(b); }
+  for (const i of chain[2] || []) crest.add(i);
   const d3 = (i, j) => Math.hypot(P[3*i] - P[3*j], P[3*i+1] - P[3*j+1], P[3*i+2] - P[3*j+2]);
+  const isRA = i => A.typ[i] === 4 || A.typ[i] === 6;
+  const shp = A.shp, key = new Map();
+  for (let i = 0; i < N; i++) key.set((A.idx[3*i] * shp[1] + A.idx[3*i+1]) * shp[2] + A.idx[3*i+2], i);
+  const nb = (i, fn) => { const a = A.idx[3*i], b = A.idx[3*i+1], c = A.idx[3*i+2];
+    for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) for (let dc = -1; dc <= 1; dc++) {
+      if (!da && !db && !dc) continue; const j = key.get(((a + da) * shp[1] + b + db) * shp[2] + c + dc); if (j !== undefined) fn(j, Math.hypot(da, db, dc) * A.hv * HE.K); } };
+  const mkHeap = () => { const h = [];
+    return { get size() { return h.length; },
+      push(d, i) { h.push([d, i]); let k = h.length - 1; while (k) { const p = (k - 1) >> 1; if (h[p][0] <= h[k][0]) break; [h[p], h[k]] = [h[k], h[p]]; k = p; } },
+      pop() { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === k) break; [h[m], h[k]] = [h[k], h[m]]; k = m; } } return top; } }; };
+  // lateral leg: down the pectinated wall ~5 mm in front of the terminal crest (the crest acts as a line of block in
+  // flutter). Each crest point is moved toward the pectinate muscles that branch from it, snapped to the nearest RA
+  // voxel, and consecutive points are joined by the shortest route over the wall; the leg rejoins the crest at its ends.
+  const lateralLeg = () => {
+    const cr = chain[2] || []; if (cr.length < 3 || !pec.size) return cr;
+    const pc = [0, 0, 0]; let np = 0; for (const i of pec) { pc[0] += P[3*i]; pc[1] += P[3*i+1]; pc[2] += P[3*i+2]; np++; }
+    const ra = []; for (let i = 0; i < N; i++) if (isRA(i)) ra.push(i);
+    const L = [0]; for (let k = 1; k < cr.length; k++) L.push(L[k - 1] + d3(cr[k], cr[k - 1])); const Lt = L[L.length - 1];
+    const snaps = [];
+    cr.forEach((c, k) => {
+      const t = [P[3*cr[Math.min(cr.length - 1, k + 1)]] - P[3*cr[Math.max(0, k - 1)]], P[3*cr[Math.min(cr.length - 1, k + 1)]+1] - P[3*cr[Math.max(0, k - 1)]+1], P[3*cr[Math.min(cr.length - 1, k + 1)]+2] - P[3*cr[Math.max(0, k - 1)]+2]];
+      const tl = Math.hypot(...t) || 1; t[0] /= tl; t[1] /= tl; t[2] /= tl;
+      // direction from the crest point toward the pectinate muscles, perpendicular to the crest
+      let v = [pc[0] / np - P[3*c], pc[1] / np - P[3*c+1], pc[2] / np - P[3*c+2]]; const dt = v[0] * t[0] + v[1] * t[1] + v[2] * t[2];
+      v = [v[0] - dt * t[0], v[1] - dt * t[1], v[2] - dt * t[2]]; const vl = Math.hypot(...v) || 1;
+      const w = Math.min(1, L[k] / 6, (Lt - L[k]) / 6), q = [P[3*c] + v[0] / vl * 5 * w, P[3*c+1] + v[1] / vl * 5 * w, P[3*c+2] + v[2] / vl * 5 * w];
+      let best = c, bd = Infinity; for (const i of ra) { const d = (P[3*i] - q[0]) ** 2 + (P[3*i+1] - q[1]) ** 2 + (P[3*i+2] - q[2]) ** 2; if (d < bd) { bd = d; best = i; } }
+      if (snaps[snaps.length - 1] !== best) snaps.push(best);
+    });
+    const out = [snaps[0]];
+    for (let w = 1; w < snaps.length; w++) {
+      const s0 = snaps[w - 1], t0 = snaps[w], dist = new Map([[s0, 0]]), prev = new Map(), hp = mkHeap(); hp.push(0, s0);
+      while (hp.size) { const [d, i] = hp.pop(); if (i === t0) break; if (d > dist.get(i)) continue;
+        nb(i, (j, l) => { if (!isRA(j)) return; const nd = d + l; if (nd < (dist.has(j) ? dist.get(j) : Infinity)) { dist.set(j, nd); prev.set(j, i); hp.push(nd, j); } }); }
+      if (!prev.has(t0)) return cr;
+      const seg = []; for (let x = t0; x !== s0; x = prev.get(x)) seg.push(x); out.push(...seg.reverse());
+    }
+    return out;
+  };
+  const lat = lateralLeg(), latSet = new Set(lat);
   // limbs in circuit order, each oriented to start where the previous one ended
-  const limbs = [[5, CLs.FP], [3, CLs.CT], [2, CLs.CT], [4, CLs.SP]];
+  const limbs = [[5, CLs.FP], [3, CLs.CT], ['lat', CLs.PCT], [4, CLs.SP]];
   const path = [], pv = [];
   for (const [kind, c] of limbs) {
-    let l = (chain[kind] || []).slice(); if (!l.length) continue;
+    let l = (kind === 'lat' ? lat : chain[kind] || []).slice(); if (!l.length) continue;
     if (path.length && d3(l[l.length - 1], path[path.length - 1]) < d3(l[0], path[path.length - 1])) l.reverse();
     // fast pathway starts at the AV-node end (its septal, inferior end)
     if (!path.length && P[3*l[0]+1] > P[3*l[l.length-1]+1]) l.reverse();
-    for (const i of l) { if (path.length && path[path.length - 1] === i) continue; path.push(i); pv.push(cv[c]); }
+    for (const i of l) { if (path.length && path[path.length - 1] === i) continue; path.push(i); pv.push(kind === 'lat' ? cv[pec.has(i) ? CLs.PCT : CLs.AM] : cv[c]); }
   }
   const off = new Float32Array(N).fill(NaN);
   if (path.length < 4) { S.flMap = { cl, off: off.fill(0), ring: null }; return S.flMap.off; }
@@ -540,22 +583,14 @@ function flutterMap() {
   let tot = 0; for (let k = 0; k < nP; k++) { const j = (k + 1) % nP, s = d3(path[k], path[j]) / Math.min(pv[k], pv[j]); step.push(s); tot += s; }
   const tP = [0]; for (let k = 1; k < nP; k++) tP.push(tP[k - 1] + step[k - 1] / tot * cl);
   // rest of the RA (and septum): nearest circuit point by path length, plus spread at working-myocardium speed
-  const isRA = i => A.typ[i] === 4 || A.typ[i] === 6;
-  const dist = new Float32Array(N).fill(Infinity), src = new Int32Array(N).fill(-1), heap = [];
-  const push = (d, i) => { heap.push([d, i]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
-  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
-  path.forEach((i, k) => { off[i] = tP[k]; dist[i] = 0; src[i] = k; push(0, i); });
-  const shp = A.shp, key = new Map();
-  for (let i = 0; i < N; i++) key.set((A.idx[3*i] * shp[1] + A.idx[3*i+1]) * shp[2] + A.idx[3*i+2], i);
-  while (heap.length) { const [d, i] = pop(); if (d > dist[i]) continue;
-    const a = A.idx[3*i], b = A.idx[3*i+1], c = A.idx[3*i+2];
-    for (let da = -1; da <= 1; da++) for (let db = -1; db <= 1; db++) for (let dc = -1; dc <= 1; dc++) {
-      if (!da && !db && !dc) continue; const j = key.get(((a + da) * shp[1] + b + db) * shp[2] + c + dc);
-      if (j === undefined || !isRA(j)) continue; const nd = d + Math.hypot(da, db, dc) * A.hv * HE.K; if (nd < dist[j]) { dist[j] = nd; src[j] = src[i]; push(nd, j); } } }
+  const dist = new Float32Array(N).fill(Infinity), src = new Int32Array(N).fill(-1), heap = mkHeap();
+  path.forEach((i, k) => { off[i] = tP[k]; dist[i] = 0; src[i] = k; heap.push(0, i); });
+  while (heap.size) { const [d, i] = heap.pop(); if (d > dist[i]) continue;
+    nb(i, (j, l) => { if (!isRA(j)) return; const nd = d + l; if (nd < dist[j]) { dist[j] = nd; src[j] = src[i]; heap.push(nd, j); } }); }
   const vAM = cv[CLs.AM];
   for (let i = 0; i < N; i++) if (isRA(i) && isNaN(off[i])) off[i] = isFinite(dist[i]) ? tP[src[i]] + dist[i] / vAM : 0;
   // left atrium: from the RA end of Bachmann's bundle, keeping the sinus-rhythm spread pattern of the LA
-  const bb = chain[1] || [], pset = new Set(path);
+  const bb = chain[1] || [];
   let b0 = bb.length ? bb.reduce((m, i) => (isRA(i) && (!isRA(m) || dist[i] < dist[m]) ? i : m), bb[0]) : path[0];
   if (!isFinite(off[b0])) b0 = path[0];
   for (let i = 0; i < N; i++) if (A.typ[i] >= 4 && isNaN(off[i])) off[i] = off[b0] + (isFinite(sim.at[i]) && isFinite(sim.at[b0]) ? Math.max(5, sim.at[i] - sim.at[b0]) : 40);
@@ -569,7 +604,7 @@ function flutterMap() {
     pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]); ptsT.push(tAll[k] + (tAll[k + 1] - tAll[k]) * u); }
   const cen = l => { const c = [0, 0, 0]; for (const q of l) { c[0] += q[0]; c[1] += q[1]; c[2] += q[2]; } return c.map(v => v / Math.max(1, l.length)); };
   const sp = chain[4] || [], cti = sp.length ? [P[3*sp[Math.floor(sp.length * 0.2)]], P[3*sp[Math.floor(sp.length * 0.2)]+1], P[3*sp[Math.floor(sp.length * 0.2)]+2]] : null;
-  S.flMap = { cl, off, ring: pts, ringT: ptsT, path, annPos: cen(raw), ctiPos: cti }; return off;
+  S.flMap = { cl, off, ring: pts, ringT: ptsT, path, lat: latSet, annPos: cen(raw), ctiPos: cti }; return off;
 }
 // colour for an atrial node in flutter: a narrow wavefront with an excitable gap behind it, or a phase map
 function flutterColor(t, offI, cl, out, o) {
