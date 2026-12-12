@@ -55,13 +55,10 @@
 <p>ConductionSim is a teaching simulation. Keep these limits in mind:</p>
 <ul>
 <li>Anatomic heart mesh does not model patient-specific anatomy.</li>
-<li>Conduction is isotropic; fiber orientation is ignored. The atrial bundles (terminal crest, Bachmann’s bundle, rims of the oval fossa, vestibule) are drawn as single preferential paths on a coarse mesh, after Tretter 2026.</li>
-<li>Atrial tachycardia is told from sinus tachycardia by the P-wave axis, plus P- and Ta-wave measures compared with published group averages (Bhardwaj 2026), not by a trained classifier. Ta waves are a few tens of microvolts, close to what a scanned tracing can resolve, and a P wave sitting on the previous T wave can still be missed.</li>
 <li>The digitizer stumbles with photo orientation, faded tracings, crinkled paper, and non-standard layouts.</li>
 <li>QRS duration is overestimated in fast ventricular tachyarrhythmias, where QRS and T waves fuse.</li>
-<li>Second- and third-degree AV block are detected less reliably, and P waves hidden inside T waves (2:1 block) are often missed. Check the ▼ markers and add or remove P waves where needed.</li>
+<li>Second- and third-degree AV block are detected less reliably, and P waves hidden inside T waves (2:1 block) are often missed.</li>
 <li>VT exit-site regions are teaching approximations.</li>
-<li>Valdés curves pair leads that are perpendicular only in the idealized lead geometry; on a real torso they are roughly perpendicular, so intermediate projections are approximations. Leads printed in different columns are paired through QRS-aligned median beats, not simultaneous samples.</li>
 </ul>
 
 <h2 id="credits">Credits &amp; licences</h2>
