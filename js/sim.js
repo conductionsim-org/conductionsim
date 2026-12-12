@@ -1366,7 +1366,7 @@ function bindUI() {
   $('#chk-trace').onchange = drawOverlay;
   document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; });
   $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
-  $('#t-transp').onchange = e => { S.transp = e.target.checked; }; $('#t-lab').onchange = e => { S.labels = e.target.checked; };
+  $('#t-lab').onchange = e => { S.labels = e.target.checked; };
   for (const id of ['m-hr', 'm-pr']) { $('#' + id).onchange = () => applyPanel(); $('#' + id).onkeydown = e => { if (e.key === 'Enter') e.target.blur(); }; }
   window.addEventListener('resize', () => { drawStrip(); drawCompare(); drawOverlay(); });
   overlayRowDrag();
