@@ -962,7 +962,9 @@ async function loadSample(name, label) {
   const r = await fetch('samples/' + name + '.png'); const blob = await r.blob();
   const bmp = await createImageBitmap(blob);
   const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
-  S.rowOverride = null; S.img = c; S.sampleName = label; analyseImage();
+  S.rowOverride = null; S.img = c; S.sampleName = label;
+  if (window.EKGShare && !S.restoring) S.srcT = EKGShare.save({ kind: 'sample', name, label });
+  analyseImage();
 }
 async function handleFile(file) {
   if (!consentOK() && !(await askConsent())) { setStatus('Upload cancelled.'); return; }
@@ -973,7 +975,9 @@ async function handleFile(file) {
     if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) canvas = await renderPdf(file);
     else canvas = await renderImage(file);
   } catch (err) { setStatus('Could not open the file: ' + err.message, true); return; }
-  S.img = canvas; analyseImage();
+  S.img = canvas;
+  if (window.EKGShare) S.srcT = EKGShare.save({ kind: 'upload', name: file.name, img: EKGShare.toJPEG(canvas) });
+  analyseImage();
 }
 async function renderImage(file) {
   const url = URL.createObjectURL(file); const img = new Image(); img.src = url; await img.decode();
@@ -1359,7 +1363,7 @@ function bindUI() {
   const dz = $('#drop'); ['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('on'); }));
   ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === dz) dz.classList.remove('on'); }));
   document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) { S.rowOverride = null; handleFile(f); } });
-  $('#sel-demo').onchange = e => { const v = e.target.value; if (!v) return; if (v.startsWith('sample:')) { const [, n] = v.split(':'); loadSample(n, e.target.selectedOptions[0].textContent.replace(/^Sample ECG — /, '')); } else loadDemo(v); };
+  $('#sel-demo').onchange = e => { const v = e.target.value; if (!v) return; if (v.startsWith('sample:')) { const [, n] = v.split(':'); loadSample(n, e.target.selectedOptions[0].textContent.replace(/^Sample ECG — /, '')); } else { loadDemo(v); if (window.EKGShare) S.srcT = EKGShare.save({ kind: 'demo', value: v }); } };
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.t));
   for (const id of ['#sel-layout', '#sel-speed']) $(id).onchange = () => { S.rowOverride = null; analyseImage(); };
   $('#btn-reanalyse').onclick = () => { S.rowOverride = null; analyseImage(); };
@@ -1404,11 +1408,24 @@ async function boot() {
     initGL(); bindUI();
     const q = new URLSearchParams(location.search).get('sample');
     if (q && /^[a-z0-9-]+$/.test(q)) { loadDemo('normal'); const o = $('#sel-demo').querySelector(`option[value="sample:${q}"]`); if (o) { $('#sel-demo').value = o.value; loadSample(q, o.textContent.replace(/^Sample ECG — /, '')); } }
-    else { $('#sel-demo').value = 'normal'; loadDemo('normal'); }
+    else if (!(await restoreShared())) { $('#sel-demo').value = 'normal'; loadDemo('normal'); }
     syncPlay();
     $('#loading').remove();
     requestAnimationFrame(t => { lastT = t; frame(t); });
   } catch (err) { console.error(err); setStatus('Failed to start: ' + err.message, true); const l = $('#loading'); if (l) l.textContent = 'The simulator could not start: ' + err.message + '. It needs a browser with WebGL (current Chrome, Edge, Firefox or Safari).'; }
 }
+// the EKG open on the other pages (same tab): a sample, an upload or a demonstration
+async function restoreShared() {
+  const s = window.EKGShare && EKGShare.read(); S.srcT = s ? s.t : 0; if (!s) return false;
+  S.restoring = true;
+  try {
+    if (s.kind === 'demo' && DEMOS[s.value]) { $('#sel-demo').value = s.value; loadDemo(s.value); return true; }
+    if (s.kind === 'sample' && /^[a-z0-9-]+$/.test(s.name)) { loadDemo('normal'); let o = $('#sel-demo').querySelector(`option[value="sample:${s.name}"]`); if (!o) { o = document.createElement('option'); o.value = 'sample:' + s.name; o.textContent = s.label || s.name; $('#sel-demo').appendChild(o); } $('#sel-demo').value = o.value; await loadSample(s.name, s.label || s.name); return true; }
+    if (s.kind === 'upload' && s.img) { loadDemo('normal'); $('#sel-demo').value = ''; S.sampleName = null; S.rowOverride = null; traceNetReady(); S.img = await EKGShare.toCanvas(s.img); await analyseImage(); return true; }
+  } catch (e) { console.warn('could not restore the shared EKG', e); } finally { S.restoring = false; }
+  return false;
+}
+// back to this page from another one (back/forward cache): follow a change made there
+addEventListener('pageshow', e => { if (!e.persisted || !S.H) return; const s = window.EKGShare && EKGShare.read(); if ((s ? s.t : 0) !== S.srcT) restoreShared(); });
 document.addEventListener('DOMContentLoaded', boot);
 })();
