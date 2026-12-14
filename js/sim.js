@@ -267,7 +267,7 @@ function draw() {
   if (!gl) return;
   const C = cameraMats();
   gl.viewport(0, 0, cv3.width, cv3.height);
-  gl.clearColor(0.06, 0.07, 0.09, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.clearColor(0.075, 0.068, 0.058, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);
   const clip = clipPlane();
   // points (conduction system, cut voxels, markers)
@@ -1107,7 +1107,7 @@ function drawOverlay() {
       const pps = col[7] || D.pxPerMm * D.speed, yb = D.rows[col[6]] - 7.5 * D.pxPerMm;
       for (const p of S.meas.pBeats) { const xx = col[5] + p.t * pps; if (xx < col[0] || xx > col[1]) continue;
         const r = 6 * lw; x.beginPath(); x.moveTo(xx - r, yb - r * 1.4); x.lineTo(xx + r, yb - r * 1.4); x.lineTo(xx, yb); x.closePath();
-        x.fillStyle = p.user ? '#ffffff' : '#2b2e33'; x.strokeStyle = p.user ? '#2b2e33' : '#ffffff'; x.lineWidth = 1.5 * lw; x.fill(); x.stroke();
+        x.fillStyle = p.user ? '#ffffff' : '#322f2b'; x.strokeStyle = p.user ? '#322f2b' : '#ffffff'; x.lineWidth = 1.5 * lw; x.fill(); x.stroke();
         S.pMarks.push({ t: p.t, x: xx, y: yb }); }
     }
   }
@@ -1116,7 +1116,7 @@ function drawOverlay() {
   x.setLineDash([]);
   // cursor
   const t = S.t; const pxs = D.pxPerMm * D.speed;
-  x.strokeStyle = '#4a4f56'; x.lineWidth = 2.2 * lw; x.fillStyle = 'rgba(74,79,86,.14)';
+  x.strokeStyle = '#565149'; x.lineWidth = 2.2 * lw; x.fillStyle = 'rgba(86,81,73,.14)';
   for (const col of D.debug.cols) {
     const xa = col[5]; const xc = xa + t * (col[7] || pxs);
     if (xc >= col[0] && xc <= col[1]) { x.fillRect(xc - 6 * lw, col[2], 12 * lw, col[3] - col[2]); x.beginPath(); x.moveTo(xc, col[2]); x.lineTo(xc, col[3]); x.stroke(); }
@@ -1194,11 +1194,11 @@ function drawStrip() {
   S.stripY = y;
   // measured rhythm strip if present
   let meas = null; if (S.rec && S.dig && S.dig.segs.rhythm && S.dig.segs.rhythm.length) { const r = S.dig.segs.rhythm.find(s => s.name === 'II') || S.dig.segs.rhythm[0]; meas = r; }
-  x.strokeStyle = 'rgba(255,255,255,.06)'; for (let s = 0; s < dur; s += 0.2) { const px = s / dur * W; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
+  x.strokeStyle = 'rgba(255,255,232,.06)'; for (let s = 0; s < dur; s += 0.2) { const px = s / dur * W; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
   const mid = H * 0.55, sc = H * 0.28;
-  if (meas) { x.strokeStyle = 'rgba(180,190,210,.55)'; x.lineWidth = 1; x.beginPath(); for (let i = 0; i < meas.sig.length; i += 2) { const px = (meas.t0 + i / meas.fs) / dur * W, py = mid - meas.sig[i] * sc; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); }
-  x.strokeStyle = '#7dff3a'; x.lineWidth = 1.4; x.beginPath(); for (let i = 0; i < n; i++) { const px = i / n * W, py = mid - y[i] * sc; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
-  x.fillStyle = '#9a9da1'; x.font = '11px system-ui'; x.fillText(meas ? 'II  recorded (grey) · model (green)' : 'II  model', 6, 12);
+  if (meas) { x.strokeStyle = 'rgba(170,176,165,.55)'; x.lineWidth = 1; x.beginPath(); for (let i = 0; i < meas.sig.length; i += 2) { const px = (meas.t0 + i / meas.fs) / dur * W, py = mid - meas.sig[i] * sc; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); }
+  x.strokeStyle = '#ddd78d'; x.lineWidth = 1.4; x.beginPath(); for (let i = 0; i < n; i++) { const px = i / n * W, py = mid - y[i] * sc; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
+  x.fillStyle = '#a9a08f'; x.font = '11px system-ui'; x.fillText(meas ? 'II  recorded (grey) · model (green)' : 'II  model', 6, 12);
 }
 function drawCompare() {
   const cnv = $('#cmp'); const W = cnv.clientWidth, Hh = cnv.clientHeight; const dpr = Math.min(2, devicePixelRatio || 1);
@@ -1217,10 +1217,10 @@ function drawCompare() {
   const ys = ch * 0.42 / mx;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const l = order[r][c]; const ox = c * cw, oy = r * ch + ch / 2;
-    x.strokeStyle = 'rgba(255,255,255,.07)'; x.strokeRect(ox + 0.5, r * ch + 0.5, cw - 1, ch - 1);
-    x.fillStyle = '#9a9da1'; x.font = '11px system-ui'; x.fillText(l, ox + 5, r * ch + 13);
-    if (m && m.med[l]) { const md = m.med[l].sig; x.strokeStyle = 'rgba(200,205,215,.65)'; x.lineWidth = 1.2; x.beginPath(); let first = true; for (let i = 0; i < md.length; i++) { const tt = (i - m.on) / m.fs * 1000 + sim.vmin + (S.fitLag || 0); if (tt < t0 || tt > t1) continue; const px = ox + (tt - t0) / span * cw, py = oy - md[i] * ys; first ? x.moveTo(px, py) : x.lineTo(px, py); first = false; } x.stroke(); }
-    const L = sim.ecg.leads[l]; x.strokeStyle = '#3d4145'; x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * g * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
+    x.strokeStyle = 'rgba(255,255,232,.07)'; x.strokeRect(ox + 0.5, r * ch + 0.5, cw - 1, ch - 1);
+    x.fillStyle = '#a9a08f'; x.font = '11px system-ui'; x.fillText(l, ox + 5, r * ch + 13);
+    if (m && m.med[l]) { const md = m.med[l].sig; x.strokeStyle = 'rgba(200,196,180,.65)'; x.lineWidth = 1.2; x.beginPath(); let first = true; for (let i = 0; i < md.length; i++) { const tt = (i - m.on) / m.fs * 1000 + sim.vmin + (S.fitLag || 0); if (tt < t0 || tt > t1) continue; const px = ox + (tt - t0) / span * cw, py = oy - md[i] * ys; first ? x.moveTo(px, py) : x.lineTo(px, py); first = false; } x.stroke(); }
+    const L = sim.ecg.leads[l]; x.strokeStyle = '#46423b'; x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * g * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
   }
   S.cmpGeom = { t0, span, cw, ch, cols, rows, ys, g, order };
   S.ph = null; // geometry changed: restart the phosphor trail
@@ -1229,7 +1229,7 @@ function drawCursors() {
   // rhythm-strip cursor line
   const c1 = $('#strip-cur'); const TL = S.timeline; if (!TL) return;
   { const W = c1.clientWidth, H = c1.clientHeight; if (c1.width !== W || c1.height !== H) { c1.width = W; c1.height = H; }
-    const x = c1.getContext('2d'); x.clearRect(0, 0, W, H); x.strokeStyle = '#d7d9dc'; x.lineWidth = 1.5;
+    const x = c1.getContext('2d'); x.clearRect(0, 0, W, H); x.strokeStyle = '#eadcc6'; x.lineWidth = 1.5;
     const px = S.t / TL.dur * W; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke(); }
   drawPhosphor();
 }
@@ -1257,8 +1257,8 @@ function drawPhosphor() {
     const prev = S.ph;
     if (prev && tv > prev.tv && tv - prev.tv < 60) {
       tr.lineCap = 'round'; tr.lineJoin = 'round';
-      tr.strokeStyle = 'rgba(125,255,58,0.35)'; tr.lineWidth = 6; tr.beginPath(); pts.forEach((p, k) => { tr.moveTo(prev.pts[k][0], prev.pts[k][1]); tr.lineTo(p[0], p[1]); }); tr.stroke();
-      tr.strokeStyle = 'rgba(205,255,170,0.95)'; tr.lineWidth = 2; tr.beginPath(); pts.forEach((p, k) => { tr.moveTo(prev.pts[k][0], prev.pts[k][1]); tr.lineTo(p[0], p[1]); }); tr.stroke();
+      tr.strokeStyle = 'rgba(221,215,141,0.35)'; tr.lineWidth = 6; tr.beginPath(); pts.forEach((p, k) => { tr.moveTo(prev.pts[k][0], prev.pts[k][1]); tr.lineTo(p[0], p[1]); }); tr.stroke();
+      tr.strokeStyle = 'rgba(236,232,190,0.95)'; tr.lineWidth = 2; tr.beginPath(); pts.forEach((p, k) => { tr.moveTo(prev.pts[k][0], prev.pts[k][1]); tr.lineTo(p[0], p[1]); }); tr.stroke();
     }
     S.ph = { tv, pts };
   } else S.ph = null;
@@ -1269,7 +1269,7 @@ function drawPhosphor() {
     for (const [px, py] of pts) {
       if (!isFinite(px) || !isFinite(py)) continue;
       const gr = x.createRadialGradient(px, py, 0, px, py, 7);
-      gr.addColorStop(0, 'rgba(245,255,235,1)'); gr.addColorStop(0.25, 'rgba(190,255,150,0.9)'); gr.addColorStop(0.6, 'rgba(125,255,58,0.35)'); gr.addColorStop(1, 'rgba(125,255,58,0)');
+      gr.addColorStop(0, 'rgba(248,246,230,1)'); gr.addColorStop(0.25, 'rgba(228,224,170,0.9)'); gr.addColorStop(0.6, 'rgba(221,215,141,0.35)'); gr.addColorStop(1, 'rgba(221,215,141,0)');
       x.fillStyle = gr; x.beginPath(); x.arc(px, py, 7, 0, Math.PI * 2); x.fill();
     }
   }

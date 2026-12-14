@@ -12,7 +12,7 @@
 <meta property="og:title" content="Valdés' curves · ConductionSim"><meta property="og:description" content="See the 3D Valdés curve of the simulator's EKG for all 16 orthogonal lead pairs, rotating together."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/valdes.html"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim">
 <link rel="stylesheet" href="css/site.css">
 <style>
-:root{--pn2:#1b1c1e;--a:#7fd0ff;--b:#ffb454;--jr:#ff5a4f}
+:root{--pn2:#1e1d1a;--a:#93a29b;--b:#dcbf85;--jr:#c08478}
 .top .wrap{max-width:1400px}
 .app{max-width:1400px;margin:0 auto;padding:0 max(3vw,14px)}
 .head{padding:22px 0 8px}
@@ -21,13 +21,13 @@
 .head b{color:var(--ink);font-weight:600}
 .tool{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 0}
 .btn{display:inline-flex;align-items:center;min-height:40px;padding:0 13px;border-radius:8px;background:var(--pn2);border:1px solid var(--ln);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
-.btn:hover{border-color:#4a4f56}.btn.pri{background:#2a2d31;border-color:#4a4f56;font-weight:600}.btn.on{border-color:var(--trace);color:var(--trace)}.btn:disabled{opacity:.45;cursor:default}
+.btn:hover{border-color:#565149}.btn.pri{background:#312e29;border-color:#565149;font-weight:600}.btn.on{border-color:var(--trace);color:var(--trace)}.btn:disabled{opacity:.45;cursor:default}
 select,input[type=number]{font:inherit;font-size:14px;color:var(--ink);background:var(--pn2);border:1px solid var(--ln);border-radius:8px;min-height:40px;padding:0 8px}
 input[type=number]{width:80px}
-.btn:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible,summary:focus-visible{outline:2px solid #c9ccd0;outline-offset:2px}
+.btn:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible,summary:focus-visible{outline:2px solid #dccfba;outline-offset:2px}
 .lbl{font-size:14px;color:var(--mu);display:flex;align-items:center;gap:6px}
 #status{color:var(--mu);font-size:15px}#status b{color:var(--ink);font-weight:600}#status a{color:var(--ink)}
-.rail{position:sticky;top:60px;z-index:4;background:rgba(12,13,14,.92);backdrop-filter:blur(6px);border-block:1px solid var(--ln)}
+.rail{position:sticky;top:60px;z-index:4;background:rgba(14,13,12,.92);backdrop-filter:blur(6px);border-block:1px solid var(--ln)}
 .rail .in{max-width:1400px;margin:0 auto;padding:8px max(3vw,14px);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 input[type=range]{width:min(240px,50vw);accent-color:var(--trace);height:40px}
@@ -84,7 +84,7 @@ input[type=checkbox]{accent-color:var(--trace);width:18px;height:18px}
   <div class="legend">
     <span><i class="sw" style="background:var(--trace)"></i>Median beat</span>
     <span><i class="sw" style="background:var(--jr)"></i>Terminal QRS / J region (QRS end ± 20 ms)</span>
-    <span><i class="sw" style="background:#3d6b23"></i>Wall traces: lead A, lead B and the A–B loop</span>
+    <span><i class="sw" style="background:#5f5a2f"></i>Wall traces: lead A, lead B and the A–B loop</span>
     <span>F frontal · H horizontal · aVF×V aVF with a chest lead · V2×limb V2 with a limb lead</span>
   </div>
 
