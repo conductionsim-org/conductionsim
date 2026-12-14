@@ -13,7 +13,7 @@
     ['V2', 'V6', 'H'], ['aVF', 'V1', 'aVF×V'], ['aVF', 'V2', 'aVF×V'], ['aVF', 'V3', 'aVF×V'],
     ['aVF', 'V4', 'aVF×V'], ['aVF', 'V5', 'aVF×V'], ['aVF', 'V6', 'aVF×V'], ['V2', 'I', 'V2×limb'],
     ['V2', 'II', 'V2×limb'], ['V2', 'III', 'V2×limb'], ['V2', 'aVR', 'V2×limb'], ['V2', 'aVL', 'V2×limb']];
-  const TRACE = '#7dff3a', JRED = '#ff5a4f';
+  const TRACE = '#ddd78d', JRED = '#c08478';
 
   const S = { beat: null, th: 0, ps: -34, ph: 20, zoom: 1, win: 'qrs', walls: true };
 
@@ -70,11 +70,11 @@
 
   function draw(c) {
     const { ctx, W, H } = c; if (!W) return;
-    ctx.fillStyle = '#141516'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#171513'; ctx.fillRect(0, 0, W, H);
     const b = S.beat;
-    if (!b) { ctx.fillStyle = '#6f7378'; ctx.font = '13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Load an EKG', W / 2, H / 2); return; }
+    if (!b) { ctx.fillStyle = '#7c7569'; ctx.font = '13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Load an EKG', W / 2, H / 2); return; }
     const A = b.L[c.p[0]], B = b.L[c.p[1]];
-    if (!A || !B) { ctx.fillStyle = '#9da0a4'; ctx.font = '13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText((!A ? c.p[0] : c.p[1]) + ' not in this recording', W / 2, H / 2); return; }
+    if (!A || !B) { ctx.fillStyle = '#aca392'; ctx.font = '13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText((!A ? c.p[0] : c.p[1]) + ' not in this recording', W / 2, H / 2); return; }
     const [j0, j1] = windowIdx(b), k = LX / b.amax;
     const S0 = S.zoom * Math.min(W * 1.25, H) / 4.6, cx = W / 2, cy = H / 2;
     const tm = j => ((j - j0) / (j1 - j0) * 2 - 1) * TX;
@@ -90,23 +90,28 @@
     const line = (a, z) => { ctx.moveTo(a[0], a[1]); ctx.lineTo(z[0], z[1]); };
     ctx.lineWidth = 1;
     for (let q = 0; q < 3; q++) { const i = (q + 1) % 3, jj = (q + 2) % 3, f = side[q] * EXT[q];
-      ctx.beginPath(); ctx.strokeStyle = '#25282b';
+      ctx.beginPath(); ctx.strokeStyle = '#2b2924';
       for (const v of tk[i]) line(pt(q, i, jj, f, v, -EXT[jj]), pt(q, i, jj, f, v, EXT[jj]));
       for (const v of tk[jj]) line(pt(q, i, jj, f, -EXT[i], v), pt(q, i, jj, f, EXT[i], v)); ctx.stroke();
-      ctx.beginPath(); ctx.strokeStyle = '#3a3d41';
+      ctx.beginPath(); ctx.strokeStyle = '#423e38';
       const cr = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(z => pt(q, i, jj, f, z[0] * EXT[i], z[1] * EXT[jj]));
       ctx.moveTo(cr[0][0], cr[0][1]); for (const z of cr) ctx.lineTo(z[0], z[1]); ctx.stroke(); }
     if (S.walls) { ctx.lineWidth = 1.2;
       for (let q = 0; q < 3; q++) { const f = side[q] * EXT[q];
-        for (const red of [false, true]) { ctx.beginPath(); ctx.strokeStyle = red ? 'rgba(255,90,79,.45)' : 'rgba(125,255,58,.24)'; let on = false;
+        for (const red of [false, true]) { ctx.beginPath(); ctx.strokeStyle = red ? 'rgba(192,132,120,.45)' : 'rgba(221,215,141,.24)'; let on = false;
           for (let j = j0; j <= j1; j++) { if (isJ(b, j) !== red) { on = false; continue; } const v = [tm(j), A[j] * k, B[j] * k]; v[q] = f; const z = P(v[0], v[1], v[2]); if (on) ctx.lineTo(z[0], z[1]); else { ctx.moveTo(z[0], z[1]); on = true; } }
           ctx.stroke(); } } }
-    ctx.lineWidth = 1; ctx.strokeStyle = '#6b6f74'; ctx.beginPath(); line(P(-TX, 0, 0), P(TX + .08, 0, 0)); ctx.stroke();
-    ctx.strokeStyle = '#7fd0ff'; ctx.beginPath(); line(P(-TX, 0, 0), P(-TX, LX, 0)); ctx.stroke();
-    ctx.strokeStyle = '#ffb454'; ctx.beginPath(); line(P(-TX, 0, 0), P(-TX, 0, LX)); ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = '#787165'; ctx.beginPath(); line(P(-TX, 0, 0), P(TX + .08, 0, 0)); ctx.stroke();
+    ctx.strokeStyle = '#93a29b'; ctx.beginPath(); line(P(-TX, 0, 0), P(-TX, LX, 0)); ctx.stroke();
+    ctx.strokeStyle = '#dcbf85'; ctx.beginPath(); line(P(-TX, 0, 0), P(-TX, 0, LX)); ctx.stroke();
     ctx.font = '600 12px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const lab = (s, z, col) => { ctx.fillStyle = col; ctx.fillText(s, z[0], z[1]); };
-    lab('t', P(TX + .2, 0, 0), '#9da0a4'); lab(c.p[0], P(-TX, LX + .25, 0), '#7fd0ff'); lab(c.p[1], P(-TX, 0, LX + .25), '#ffb454');
+    lab('t', P(TX + .2, 0, 0), '#aca392'); lab(c.p[0], P(-TX, LX + .25, 0), '#93a29b'); lab(c.p[1], P(-TX, 0, LX + .25), '#dcbf85');
+    // subtle polarity marks at both ends of each lead axis, set just beside the axis line
+    ctx.font = '500 11px system-ui,sans-serif';
+    const sign = (pos, neg, col) => { const d = [pos[0] - neg[0], pos[1] - neg[1]], l = Math.hypot(d[0], d[1]) || 1, n = [-d[1] / l * 8, d[0] / l * 8];
+      lab('+', [pos[0] + n[0], pos[1] + n[1]], col); lab('\u2212', [neg[0] + n[0], neg[1] + n[1]], col); };
+    sign(P(-TX, LX, 0), P(-TX, -LX, 0), 'rgba(147,162,155,.55)'); sign(P(-TX, 0, LX), P(-TX, 0, -LX), 'rgba(220,191,133,.55)');
     ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     let cur = null, last = null; ctx.beginPath();
     for (let j = j0; j <= j1; j++) { const red = isJ(b, j), z = P(tm(j), A[j] * k, B[j] * k);
@@ -130,18 +135,18 @@
   function drawMedian() {
     const r = med.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); if (!r.width) return;
     med.width = Math.round(r.width * d); med.height = Math.round(r.height * d); mx.setTransform(d, 0, 0, d, 0, 0);
-    const W = r.width, H = r.height, b = S.beat; mx.fillStyle = '#141516'; mx.fillRect(0, 0, W, H);
+    const W = r.width, H = r.height, b = S.beat; mx.fillStyle = '#171513'; mx.fillRect(0, 0, W, H);
     if (!b) return;
     const rows = [['I', 'II', 'III', 'aVR', 'aVL', 'aVF'], ['V1', 'V2', 'V3', 'V4', 'V5', 'V6']], cw = W / 6, rh = H / 2, sy = rh * 0.42 / b.amax;
     rows.forEach((row, ri) => row.forEach((nm, ci) => {
       const x0 = ci * cw, y0 = ri * rh, mid = y0 + rh * 0.55, s = b.L[nm], sx = (cw - 8) / (b.n - 1);
-      mx.strokeStyle = '#25282b'; mx.lineWidth = 1; mx.beginPath();
+      mx.strokeStyle = '#2b2924'; mx.lineWidth = 1; mx.beginPath();
       for (let t = Math.ceil(-b.on / b.fs * 10) / 10; t <= (b.n - b.on) / b.fs; t += 0.1) { const x = x0 + 4 + (b.on + t * b.fs) * sx; mx.moveTo(x, y0 + 4); mx.lineTo(x, y0 + rh - 4); }
       mx.moveTo(x0 + 4, mid); mx.lineTo(x0 + cw - 4, mid); mx.stroke();
-      mx.strokeStyle = '#2b2d30'; mx.strokeRect(x0 + .5, y0 + .5, cw - 1, rh - 1);
-      mx.fillStyle = '#e6e7e8'; mx.font = '600 12px system-ui,sans-serif'; mx.textAlign = 'left'; mx.textBaseline = 'top';
+      mx.strokeStyle = '#312e29'; mx.strokeRect(x0 + .5, y0 + .5, cw - 1, rh - 1);
+      mx.fillStyle = '#f8ead3'; mx.font = '600 12px system-ui,sans-serif'; mx.textAlign = 'left'; mx.textBaseline = 'top';
       mx.fillText(nm + (b.der.has(nm) ? ' (derived)' : ''), x0 + 7, y0 + 5);
-      if (!s) { mx.fillStyle = '#6f7378'; mx.fillText('not recorded', x0 + 7, y0 + 22); return; }
+      if (!s) { mx.fillStyle = '#7c7569'; mx.fillText('not recorded', x0 + 7, y0 + 22); return; }
       mx.lineWidth = 1.5; let cur = null;
       for (let j = 0; j < b.n; j++) { const red = isJ(b, j), x = x0 + 4 + j * sx, y = mid - s[j] * sy;
         if (red !== cur) { if (cur !== null) { mx.lineTo(x, y); mx.stroke(); } mx.beginPath(); mx.strokeStyle = red ? JRED : TRACE; mx.moveTo(x, y); cur = red; } else mx.lineTo(x, y); }

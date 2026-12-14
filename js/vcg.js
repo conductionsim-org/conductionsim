@@ -6,8 +6,8 @@
   const $ = s => document.querySelector(s);
   const DG = window.ECGDigitizer, IP = window.ECGInterpret, VM = window.VCGMath, SH = window.EKGShare;
   const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'], D2R = Math.PI / 180;
-  // the site's monitor palette: greys, with lime-green phosphor for the traces
-  const TRACE = '#7dff3a', SEL = '#e6e7e8', PER = '#9da0a4';
+  // site palette: khaki #ddd78d (traces) · tan #dcbf85 · rosewood #8b635c · taupe #60594d · sage #93a29b
+  const TRACE = '#ddd78d', SEL = '#f8ead3', PER = '#aca392';
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // Valdés curves (Bermejo Valdés 2026): the 16 orthogonal lead pairs of the idealized 12-lead geometry, drawn as
@@ -15,7 +15,7 @@
   const fr2 = a => ({ x: Math.cos(a * D2R), y: Math.sin(a * D2R), z: 0 }), pr2 = a => ({ x: Math.cos(a * D2R), y: 0, z: Math.sin(a * D2R) });
   const U = { I: fr2(0), II: fr2(60), III: fr2(120), aVR: fr2(-150), aVL: fr2(-30), aVF: fr2(90), V1: pr2(120), V2: pr2(90), V3: pr2(75), V4: pr2(60), V5: pr2(30), V6: pr2(0) };
   const PAIRS = [['I', 'aVF'], ['II', 'aVL'], ['III', 'aVR'], ['V1', 'V5'], ['V2', 'V6'], ['aVF', 'V1'], ['aVF', 'V2'], ['aVF', 'V3'], ['aVF', 'V4'], ['aVF', 'V5'], ['aVF', 'V6'], ['V2', 'I'], ['V2', 'II'], ['V2', 'III'], ['V2', 'aVR'], ['V2', 'aVL']];
-  const PCOL = ['#7fd0ff', '#ffb454', '#c9ccd0', '#8a8e93'];
+  const PCOL = ['#93a29b', '#dcbf85', '#c08478', '#b9b19f'];
   const S = { src: null, xyz: null, cur: 0, playing: false, srcT: 0, frank: true, pairs: new Set(), vc: {},
     show: { com: true, P: true, QRS: true, T: true, thorax: true, heart: true, elec: false, stretch: true }, win3: 'qrs',
     v3: { yaw: 36, pitch: 10, spin: 0, zoom: 0.72 }, pz: 1.5625, img: null, dig: null, rowOverride: null, sampleName: null };
@@ -111,24 +111,24 @@
   // ------------------------------------------------------------------ the three planes, with a dim slice of the torso and heart
   function drawPlane(k) {
     const c = cells[k], ctx = c.bx, p = PL[k]; if (!c.W) return;
-    ctx.fillStyle = '#141516'; ctx.fillRect(0, 0, c.W, c.H);
+    ctx.fillStyle = '#171513'; ctx.fillRect(0, 0, c.W, c.H);
     const R0 = loopRange(), R = R0 * 0.62 / (MESH.r * 0.85), s = Math.max(20, Math.min(c.W - 24, c.H - 48)) * 0.5 / R * S.pz, cx = c.W / 2, cy = c.H / 2;
     const fwd = (x, y, z) => { const v = { x, y, z }; return [cx + s * p.r[1] * v[p.r[0]], cy + s * p.d[1] * v[p.d[0]]]; };
     c.fwd = fwd; c.cx = cx; c.cy = cy;
     const Rz = R / S.pz, st = Rz > 3 ? 1 : Rz > 1.5 ? 0.5 : Rz > 0.6 ? 0.25 : 0.1, Rv = Math.hypot(c.W, c.H) / 2 / s; ctx.lineWidth = 1;
-    for (let r = st; r <= Math.min(Rv, R * 6) + 1e-9; r += st) { ctx.strokeStyle = Math.abs(r % 1) < 1e-9 ? '#2c2f33' : '#1f2022'; ctx.beginPath(); ctx.arc(cx, cy, r * s, 0, 2 * Math.PI); ctx.stroke(); }
-    ctx.strokeStyle = '#1f2022'; ctx.beginPath(); for (let a = 0; a < 180; a += 30) { const dx = Math.cos(a * D2R) * Rv * s, dy = Math.sin(a * D2R) * Rv * s; ctx.moveTo(cx - dx, cy - dy); ctx.lineTo(cx + dx, cy + dy); } ctx.stroke();
-    ctx.strokeStyle = '#4a4e53'; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(c.W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, c.H); ctx.stroke();
+    for (let r = st; r <= Math.min(Rv, R * 6) + 1e-9; r += st) { ctx.strokeStyle = Math.abs(r % 1) < 1e-9 ? '#33302b' : '#23211d'; ctx.beginPath(); ctx.arc(cx, cy, r * s, 0, 2 * Math.PI); ctx.stroke(); }
+    ctx.strokeStyle = '#23211d'; ctx.beginPath(); for (let a = 0; a < 180; a += 30) { const dx = Math.cos(a * D2R) * Rv * s, dy = Math.sin(a * D2R) * Rv * s; ctx.moveTo(cx - dx, cy - dy); ctx.lineTo(cx + dx, cy + dy); } ctx.stroke();
+    ctx.strokeStyle = '#544f47'; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(c.W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, c.H); ctx.stroke();
     const kL = MESH.r * 0.85 / R0, H0 = MESH.H0, cut = (seg, col) => { ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.beginPath();
       for (let q = 0; q < seg.length; q += 6) { const p1 = fwd((seg[q] - H0[0]) / kL, (seg[q + 1] - H0[1]) / kL, (seg[q + 2] - H0[2]) / kL), p2 = fwd((seg[q + 3] - H0[0]) / kL, (seg[q + 4] - H0[1]) / kL, (seg[q + 5] - H0[2]) / kL); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); } ctx.stroke(); };
-    if (S.show.thorax) cut(slice(MESH.torso, p.cut), 'rgba(190,195,202,.22)');
-    if (S.show.heart) cut(slice(MESH.heart, p.cut), 'rgba(190,140,140,.42)');
+    if (S.show.thorax) cut(slice(MESH.torso, p.cut), 'rgba(210,198,178,.22)');
+    if (S.show.heart) cut(slice(MESH.heart, p.cut), 'rgba(192,132,120,.42)');
     const e = Math.min(c.W, c.H) / 2 - 16; ctx.textBaseline = 'middle';
     const tag = (name, deg, x, y, align) => { ctx.font = '600 11px system-ui,sans-serif'; const w1 = ctx.measureText(name + ' ').width; ctx.font = '10.5px system-ui,sans-serif'; const w2 = ctx.measureText(deg).width;
       const x0 = align === 'left' ? x : align === 'right' ? x - w1 - w2 : x - (w1 + w2) / 2; ctx.textAlign = 'left';
-      ctx.font = '600 11px system-ui,sans-serif'; ctx.fillStyle = '#e6e7e8'; ctx.fillText(name, x0, y); ctx.font = '10.5px system-ui,sans-serif'; ctx.fillStyle = '#9da0a4'; ctx.fillText(deg, x0 + w1, y); };
+      ctx.font = '600 11px system-ui,sans-serif'; ctx.fillStyle = '#f8ead3'; ctx.fillText(name, x0, y); ctx.font = '10.5px system-ui,sans-serif'; ctx.fillStyle = '#aca392'; ctx.fillText(deg, x0 + w1, y); };
     tag(p.lab.r, p.deg.r, cx + e - 2, cy - 9, 'right'); tag(p.lab.l, p.deg.l, cx - e + 2, cy - 9, 'left'); tag(p.lab.u, p.deg.u, cx, cy - e - 2, 'center'); tag(p.lab.d, p.deg.d, cx, cy + e + 4, 'center');
-    ctx.font = '10.5px system-ui,sans-serif'; ctx.fillStyle = '#9da0a4'; ctx.textAlign = 'right'; ctx.fillText(`ring ${st} mV`, c.W - 6, c.H - 8);
+    ctx.font = '10.5px system-ui,sans-serif'; ctx.fillStyle = '#aca392'; ctx.textAlign = 'right'; ctx.fillText(`ring ${st} mV`, c.W - 6, c.H - 8);
     ctx.font = '600 12px system-ui,sans-serif'; ctx.fillStyle = PER; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(p.title, 8, 7);
     const fr = frame(); if (fr) { drawPairs(ctx, (x, y, z) => fwd(x, y, z), fr.a, fr.b, fr.f); if (S.frank) drawLoop(ctx, (x, y, z) => fwd(x, y, z), fr.a, fr.b, fr.f); }
   }
@@ -143,7 +143,7 @@
   }
   function draw3D() {
     const c = cells.D3, ctx = c.bx; if (!c.W) return;
-    ctx.fillStyle = '#141516'; ctx.fillRect(0, 0, c.W, c.H);
+    ctx.fillStyle = '#171513'; ctx.fillRect(0, 0, c.W, c.H);
     const M = viewMat(), H0 = MESH.H0, sc = Math.min(c.W, c.H) / 2.3 * S.v3.zoom, cx = c.W / 2, cy = c.H / 2;
     const Pw = (x, y, z) => { x -= H0[0]; y -= H0[1]; z -= H0[2]; return [cx + sc * (M[0][0] * x + M[0][1] * y + M[0][2] * z), cy + sc * (M[1][0] * x + M[1][1] * y + M[1][2] * z), M[2][0] * x + M[2][1] * y + M[2][2] * z]; };
     const zH = Pw(H0[0], H0[1], H0[2])[2], later = [];
@@ -159,8 +159,8 @@
         for (const e of m.E) { if (e.length < 4 || (nz[e[2]] > 0) === (nz[e[3]] > 0) || ((Z[e[0]] + Z[e[1]]) / 2 > zH) !== near) continue; ctx.moveTo(X[e[0]], Y[e[0]]); ctx.lineTo(X[e[1]], Y[e[1]]); } ctx.stroke(); };
       faces(false); sil(false); later.push(() => { faces(true); sil(true); });
     };
-    if (S.show.thorax) mesh(MESH.torso, [170, 175, 182], 'rgba(190,195,202,.6)', 0.035, 0.03);
-    if (S.show.heart) mesh(MESH.heart, [150, 105, 105], 'rgba(190,140,140,.55)', 0.16, 0.10);
+    if (S.show.thorax) mesh(MESH.torso, [147, 162, 155], 'rgba(210,198,178,.6)', 0.035, 0.03);
+    if (S.show.heart) mesh(MESH.heart, [139, 99, 92], 'rgba(192,132,120,.55)', 0.16, 0.10);
     c.Pi = null;
     const fr = frame();
     if (fr) {
@@ -172,19 +172,19 @@
       c.Pi = Pi; c.win = [a, b];
       if (st) { // time axis with ticks from QRS onset
         const msOf = i => (i - f.on) / f.fs * 1000, step = b - a > 0.5 * f.fs ? 100 : 40, tk = norm3(cross3(HAX, { x: 0, y: -1, z: 0 })), tl = 0.009 / kL, lo = 0.075 / kL;
-        arrow(ctx, Pi(0, 0, 0, a), Pi(0, 0, 0, b), 'rgba(190,195,202,.7)', 1.2, 8);
-        ctx.strokeStyle = 'rgba(190,195,202,.4)'; ctx.lineWidth = 1; ctx.beginPath();
+        arrow(ctx, Pi(0, 0, 0, a), Pi(0, 0, 0, b), 'rgba(210,198,178,.7)', 1.2, 8);
+        ctx.strokeStyle = 'rgba(210,198,178,.4)'; ctx.lineWidth = 1; ctx.beginPath();
         for (let t = Math.ceil(msOf(a) / step) * step; t <= msOf(b); t += step) { const i = f.on + t / 1000 * f.fs, p1 = Pi(tk.x * tl, tk.y * tl, tk.z * tl, i), p2 = Pi(-tk.x * tl, -tk.y * tl, -tk.z * tl, i); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); } ctx.stroke();
         ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         const lab = (i, t, col) => { if (i == null || i < a || i > b) return; const p = Pi(tk.x * lo, tk.y * lo, tk.z * lo, i); ctx.fillStyle = col; ctx.fillText(t, p[0], p[1]); };
-        lab(f.on, '0', PER); lab(f.off, 'J', PER); lab(f.pOn, 'P', '#b4b7bb'); lab(f.tEnd, 'T', '#d6d8db');
+        lab(f.on, '0', PER); lab(f.off, 'J', PER); lab(f.pOn, 'P', '#c5baa7'); lab(f.tEnd, 'T', '#e8dbc5');
       }
       drawPairs(ctx, Pi, a, b, f); if (S.frank) drawLoop(ctx, Pi, a, b, f);
     }
     for (const g of later) g();
     if (S.show.elec && S.show.thorax) { ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      for (const n in MESH.elec) { const e = MESH.elec[n], p = Pw(e[0], e[1], e[2]), far = p[2] < zH; ctx.fillStyle = far ? 'rgba(230,231,232,.4)' : '#e6e7e8'; ctx.beginPath(); ctx.arc(p[0], p[1], far ? 2.5 : 3.2, 0, 2 * Math.PI); ctx.fill(); ctx.fillText(n, p[0] + 5, p[1] - 6); } }
-    const ox = 34, oy = c.H - 34, tri = (v, t) => { const q = [M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2], M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2]]; arrow(ctx, [ox, oy], [ox + 20 * q[0], oy + 20 * q[1]], '#9da0a4', 1, 5); ctx.fillStyle = '#d6d8db'; ctx.font = '10.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(t, ox + 28 * q[0], oy + 28 * q[1]); };
+      for (const n in MESH.elec) { const e = MESH.elec[n], p = Pw(e[0], e[1], e[2]), far = p[2] < zH; ctx.fillStyle = far ? 'rgba(248,234,211,.4)' : '#f8ead3'; ctx.beginPath(); ctx.arc(p[0], p[1], far ? 2.5 : 3.2, 0, 2 * Math.PI); ctx.fill(); ctx.fillText(n, p[0] + 5, p[1] - 6); } }
+    const ox = 34, oy = c.H - 34, tri = (v, t) => { const q = [M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2], M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2]]; arrow(ctx, [ox, oy], [ox + 20 * q[0], oy + 20 * q[1]], '#aca392', 1, 5); ctx.fillStyle = '#e8dbc5'; ctx.font = '10.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(t, ox + 28 * q[0], oy + 28 * q[1]); };
     tri([1, 0, 0], 'L'); tri([0, -1, 0], 'S'); tri([0, 0, 1], 'A');
   }
   const norm3 = v => { const l = Math.hypot(v.x, v.y, v.z) || 1; return { x: v.x / l, y: v.y / l, z: v.z / l }; };
@@ -193,36 +193,36 @@
   // ------------------------------------------------------------------ scalar X, Y, Z and the 12 leads
   function drawXYZ() {
     const cv = $('#xyz'), ctx = cv.getContext('2d'), r = cv.getBoundingClientRect(), W = r.width, H = r.height; if (!W) return;
-    ctx.fillStyle = '#141516'; ctx.fillRect(0, 0, W, H); S.xyzAx = null;
+    ctx.fillStyle = '#171513'; ctx.fillRect(0, 0, W, H); S.xyzAx = null;
     const fr = frame(); if (!fr) return; const { f, a, b } = fr, x0 = 74, x1 = W - 10, X = i => x0 + (i - a) / (b - a) * (x1 - x0);
     S.xyzAx = { X, I: px => Math.round(a + (px - x0) / (x1 - x0) * (b - a)) };
     const rows = [['x', 'X', 'left +', 1], ['y', 'Y', 'inferior +', 1], ['z', 'Z', 'posterior +', -1]], rh = (H - 18) / 3;
     let am = 0.5; for (const k of ['x', 'y', 'z']) for (let i = a; i <= b; i++) am = Math.max(am, Math.abs(S.xyz[k][i]));
     const ys = rh * 0.44 / am, msOf = i => (i - f.on) / f.fs * 1000;
     ctx.lineWidth = 1;
-    for (let t = Math.ceil(msOf(a) / 40) * 40; t <= msOf(b); t += 40) { const px = X(f.on + t / 1000 * f.fs); ctx.strokeStyle = t % 200 === 0 ? '#2c2f33' : '#1b1c1e'; ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H - 16); ctx.stroke();
-      if (t % 200 === 0) { ctx.fillStyle = '#9da0a4'; ctx.font = '10.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(t + ' ms', px, H - 5); } }
+    for (let t = Math.ceil(msOf(a) / 40) * 40; t <= msOf(b); t += 40) { const px = X(f.on + t / 1000 * f.fs); ctx.strokeStyle = t % 200 === 0 ? '#33302b' : '#1e1d1a'; ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H - 16); ctx.stroke();
+      if (t % 200 === 0) { ctx.fillStyle = '#aca392'; ctx.font = '10.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(t + ' ms', px, H - 5); } }
     const band = (i0, i1, lab, fill, col) => { if (i0 == null) return; ctx.fillStyle = fill; ctx.fillRect(X(i0), 0, X(i1) - X(i0), H - 16); ctx.fillStyle = col; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(lab, (X(i0) + X(i1)) / 2, 9); };
-    band(f.pOn, f.pOff, 'P', 'rgba(255,255,255,.045)', '#b4b7bb'); band(f.on, f.off, 'QRS', 'rgba(190,195,202,.1)', PER); band(f.off, f.tEnd, 'T', 'rgba(255,255,255,.025)', '#d6d8db');
+    band(f.pOn, f.pOff, 'P', 'rgba(255,255,232,.045)', '#c5baa7'); band(f.on, f.off, 'QRS', 'rgba(210,198,178,.1)', PER); band(f.off, f.tEnd, 'T', 'rgba(255,255,232,.025)', '#e8dbc5');
     rows.forEach(([k, nm, sub, sg], ri) => { const mid = 14 + ri * rh + rh / 2;
-      ctx.strokeStyle = '#3a3d41'; ctx.beginPath(); ctx.moveTo(x0, mid); ctx.lineTo(x1, mid); ctx.stroke();
-      ctx.fillStyle = '#e6e7e8'; ctx.font = '600 13px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(nm, 8, mid - 7);
-      ctx.fillStyle = '#9da0a4'; ctx.font = '10.5px system-ui,sans-serif'; ctx.fillText(sub, 8, mid + 8);
+      ctx.strokeStyle = '#423e38'; ctx.beginPath(); ctx.moveTo(x0, mid); ctx.lineTo(x1, mid); ctx.stroke();
+      ctx.fillStyle = '#f8ead3'; ctx.font = '600 13px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(nm, 8, mid - 7);
+      ctx.fillStyle = '#aca392'; ctx.font = '10.5px system-ui,sans-serif'; ctx.fillText(sub, 8, mid + 8);
       ctx.strokeStyle = TRACE; ctx.lineWidth = 1.6; ctx.beginPath(); for (let i = a; i <= b; i++) { const py = mid - sg * S.xyz[k][i] * ys; i === a ? ctx.moveTo(X(i), py) : ctx.lineTo(X(i), py); } ctx.stroke(); });
-    ctx.fillStyle = '#9da0a4'; ctx.textAlign = 'left'; ctx.font = '10.5px system-ui,sans-serif'; ctx.fillText(`±${am.toFixed(2)} mV/row`, 8, 9);
+    ctx.fillStyle = '#aca392'; ctx.textAlign = 'left'; ctx.font = '10.5px system-ui,sans-serif'; ctx.fillText(`±${am.toFixed(2)} mV/row`, 8, 9);
   }
   function drawL12() {
     const cv = $('#l12'), ctx = cv.getContext('2d'), r = cv.getBoundingClientRect(), W = r.width, H = r.height; if (!W) return;
-    ctx.fillStyle = '#141516'; ctx.fillRect(0, 0, W, H); S.l12Ax = null;
+    ctx.fillStyle = '#171513'; ctx.fillRect(0, 0, W, H); S.l12Ax = null;
     const fr = frame(); if (!fr) return; const { f, a, b } = fr, L = S.src.L, cols = 4, cw = W / cols, rh = H / 3; // standard 3×4: I aVR V1 V4 / II aVL V2 V5 / III aVF V3 V6
     let am = 0.5; for (const k of LEADS) for (let i = a; i <= b; i++) am = Math.max(am, Math.abs(L[k][i]));
     const ys = rh * 0.42 / am; S.l12Ax = { cols, cw, a, b };
     LEADS.forEach((k, idx) => {
       const ci = Math.floor(idx / 3), ri = idx % 3, x0 = ci * cw + 4, x1 = (ci + 1) * cw - 4, y0 = ri * rh, mid = y0 + rh * 0.56, X = i => x0 + (i - a) / (b - a) * (x1 - x0);
-      ctx.strokeStyle = '#2b2d30'; ctx.lineWidth = 1; ctx.strokeRect(ci * cw + 0.5, y0 + 0.5, cw - 1, rh - 1);
-      ctx.strokeStyle = '#1f2022'; ctx.beginPath(); for (let t = Math.ceil((a - f.on) / f.fs * 5) / 5; t <= (b - f.on) / f.fs; t += 0.2) { const px = X(f.on + t * f.fs); ctx.moveTo(px, y0 + 4); ctx.lineTo(px, y0 + rh - 4); } ctx.moveTo(x0, mid); ctx.lineTo(x1, mid); ctx.stroke();
+      ctx.strokeStyle = '#312e29'; ctx.lineWidth = 1; ctx.strokeRect(ci * cw + 0.5, y0 + 0.5, cw - 1, rh - 1);
+      ctx.strokeStyle = '#23211d'; ctx.beginPath(); for (let t = Math.ceil((a - f.on) / f.fs * 5) / 5; t <= (b - f.on) / f.fs; t += 0.2) { const px = X(f.on + t * f.fs); ctx.moveTo(px, y0 + 4); ctx.lineTo(px, y0 + rh - 4); } ctx.moveTo(x0, mid); ctx.lineTo(x1, mid); ctx.stroke();
       ctx.strokeStyle = TRACE; ctx.lineWidth = 1.5; ctx.beginPath(); for (let i = a; i <= b; i++) { const py = mid - L[k][i] * ys; i === a ? ctx.moveTo(X(i), py) : ctx.lineTo(X(i), py); } ctx.stroke();
-      ctx.fillStyle = '#e6e7e8'; ctx.font = '600 12px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(k, x0 + 3, y0 + 5); });
+      ctx.fillStyle = '#f8ead3'; ctx.font = '600 12px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(k, x0 + 3, y0 + 5); });
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -246,14 +246,14 @@
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         let prev = slice(j0);
         for (let j = j0 + st; j <= i; j += st) { const cur = slice(j), fade = 1 - (i - j) / n;
-          ctx.fillStyle = `rgba(230,231,232,${(k0 * fade).toFixed(3)})`;
+          ctx.fillStyle = `rgba(248,234,211,${(k0 * fade).toFixed(3)})`;
           for (const q of cur.pts) { const p0 = prev.pts.find(u => u.X === q.X).p; tri(prev.o, p0, q.p); tri(prev.o, q.p, cur.o); } // each curve's sheet
           if (m > 1) for (let k = 0; k < m; k++) { if (m === 2 && k === 1) break; tri(cur.o, cur.pts[k].p, cur.pts[(k + 1) % m].p); } // cross-section
           prev = cur; }
         ctx.restore(); }
       if (showArrow) arrow(c3.tx, c3.Pi(0, 0, 0, i), c3.Pi(v.x, v.y, v.z, i), SEL, 1.6, 8);
     }
-    for (const id of ['xyz', 'l12']) { const ctx = $('#' + id + '-top').getContext('2d'), H = $('#' + id + '-top').getBoundingClientRect().height; ctx.strokeStyle = 'rgba(230,231,232,.8)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (const id of ['xyz', 'l12']) { const ctx = $('#' + id + '-top').getContext('2d'), H = $('#' + id + '-top').getBoundingClientRect().height; ctx.strokeStyle = 'rgba(248,234,211,.8)'; ctx.lineWidth = 1; ctx.beginPath();
       if (id === 'xyz' && S.xyzAx) { const px = S.xyzAx.X(i); ctx.moveTo(px, 0); ctx.lineTo(px, H - 16); }
       if (id === 'l12' && S.l12Ax) { const A = S.l12Ax; for (let ci = 0; ci < A.cols; ci++) { const x0 = ci * A.cw + 4, x1 = (ci + 1) * A.cw - 4, px = x0 + (i - A.a) / (A.b - A.a) * (x1 - x0); ctx.moveTo(px, 0); ctx.lineTo(px, H); } }
       ctx.stroke(); }
@@ -450,7 +450,7 @@
   { // curve buttons: Frank, the 16 Valdés pairs, and two group buttons (aVF⟂V2 belongs to both groups; I⟂aVF sits with the aVF group, V2⟂V6 with the V2 group)
     const GROUPS = { avf: { label: 'aVF group', js: [0, 5, 6, 7, 8, 9, 10] }, v2: { label: 'V2 group', js: [4, 6, 11, 12, 13, 14, 15] } };
     const box = $('#curves'), pb = j => `<button class="cchip" data-j="${j}" style="--c:${PCOL[j % PCOL.length]}">${PAIRS[j][0]}⟂${PAIRS[j][1]}</button>`;
-    box.innerHTML = `<button class="cchip on" data-j="f" style="--c:#7dff3a" aria-pressed="true">Frank</button>` + [1, 2, 3].map(pb).join('')
+    box.innerHTML = `<button class="cchip on" data-j="f" style="--c:#ddd78d" aria-pressed="true">Frank</button>` + [1, 2, 3].map(pb).join('')
       + `<button class="cchip grp" data-g="avf">aVF group</button>` + GROUPS.avf.js.map(pb).join('')
       + `<button class="cchip grp" data-g="v2">V2 group</button>` + [4, 11, 12, 13, 14, 15].map(pb).join('');
     const sync = () => { box.querySelectorAll('.cchip').forEach(b => { const j = b.dataset.j, g = b.dataset.g;
