@@ -467,6 +467,9 @@ function shareEKG() {
   } else return;
   out.t = Date.now();
   try { sessionStorage.setItem('conductionsim-ekg', JSON.stringify(out)); } catch (e) { /* storage unavailable: page 2 shows a prompt */ }
+  // the fitted model behind this EKG (engine scenario + heart orientation), for the CS lead page
+  try { const e = toEngine(S.scen); delete e.focus;
+    sessionStorage.setItem('conductionsim-model', JSON.stringify({ src: S.srcT || 0, label: out.label, rhythm: S.scen.rhythm, hr: S.scen.hr || (m && m.hr) || 70, e, orient: S.orient || null, t: out.t })); } catch (e) { /* storage unavailable */ }
 }
 
 function buildTimeline() {
