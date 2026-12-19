@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS lead · ConductionSim</title>
+<meta name="description" content="Place a quadripolar coronary sinus lead on the ConductionSim heart, pick a pacing vector or one of three suggested placements, and see the paced 12-lead EKG, QRS duration and fused activation map. Runs in your browser.">
+<link rel="canonical" href="https://conductionsim.org/crt.html">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/site.css">
+<style>
+:root{--pn:#171513;--pn2:#1e1d1a;--ln:#312e29;--mu:#aca392;--trace:#ddd78d;--tan:#dcbf85;--rose:#8b635c;--taupe:#60594d;--sage:#93a29b}
+.top .wrap{max-width:1480px}
+.app{max-width:1480px;margin:0 auto;padding:0 max(2.4vw,12px) 20px}
+.tool{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 0}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border-radius:8px;background:var(--pn2);border:1px solid var(--ln);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:#565149}.btn.pri{background:#312e29;border-color:#565149;color:#fff6dd;font-weight:600}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--pn2);border:1px solid var(--ln);border-radius:8px;min-height:38px;padding:0 8px;max-width:100%}
+.btn:focus-visible,select:focus-visible,input:focus-visible,button:focus-visible,canvas:focus-visible{outline:2px solid #dccfba;outline-offset:2px}
+#status{color:var(--mu);font-size:14px;flex:1 1 220px}#status.err{color:var(--tan)}
+.prog{height:3px;background:var(--ln);border-radius:2px;overflow:hidden;flex:1 1 100%;display:none}.prog.on{display:block}.prog i{display:block;height:100%;width:0;background:var(--tan)}
+.lay{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px}
+@media(max-width:1000px){.lay{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:10px;margin-bottom:12px}
+.card h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--sage);margin:12px 0 6px;font-weight:600}.card h2:first-child{margin-top:0}
+.ctl label{display:block;font-size:12px;color:var(--mu);margin:8px 0 3px}.ctl select{width:100%}
+input[type=range]{width:100%;accent-color:var(--tan);height:26px;margin:0}
+.seg{display:flex;border:1px solid var(--ln);border-radius:8px;overflow:hidden}
+.seg button{flex:1;background:var(--pn2);color:var(--mu);border:0;padding:8px 4px;font:inherit;font-size:13px;cursor:pointer;min-height:40px}
+.seg button.on{background:var(--rose);color:#fff}
+.picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:640px){.picks{grid-template-columns:minmax(0,1fr)}}
+.pick{background:var(--pn2);border:1px solid var(--ln);border-radius:10px;padding:8px 10px;text-align:left;color:var(--ink);cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 10px;align-items:center;font:inherit;min-height:56px}
+.pick.on{border-color:var(--tan);box-shadow:inset 0 0 0 1px var(--tan)}
+.pick .k{grid-row:span 2;font-size:22px;font-weight:700;color:var(--tan)}.pick .t{font-weight:600;font-size:13px}.pick .v{font-size:12px;color:var(--mu)}
+.pick .q{grid-row:span 2;font-size:18px;font-weight:700;color:var(--trace);font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--pn2);border:1px solid var(--ln);border-radius:8px;padding:5px 8px}
+.stat b{display:block;font-size:20px;color:var(--trace);font-variant-numeric:tabular-nums;font-weight:700}.stat small{color:var(--mu);font-size:11px}
+#where{color:var(--tan);font-size:12px;margin-top:6px;min-height:1.2em}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.bar .seg{flex:1 1 260px}
+.view{display:none}.view.on{display:block}
+.scroll{overflow-x:auto;border-radius:8px}
+canvas{display:block}
+#ecg{background:#151210}
+.mapgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:10px}@media(max-width:720px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
+#v3{width:100%;height:380px;border-radius:8px;background:#121110;cursor:grab;touch-action:none}
+#bull,#heat{width:100%;border-radius:8px;background:#121110}#heat{cursor:crosshair}
+.legend{display:flex;align-items:center;gap:6px 10px;font-size:11px;color:var(--mu);margin-top:6px;flex-wrap:wrap}
+.legend i{flex:1;min-width:80px;height:8px;border-radius:4px;background:linear-gradient(90deg,#93a29b,#ddd78d,#dcbf85,#8b635c)}
+.sw{display:inline-flex;align-items:center;gap:4px}.sw s{width:12px;height:12px;border-radius:3px;display:inline-block}
+.chk{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:10px}.chk input{width:18px;height:18px;accent-color:var(--tan)}
+.warn{color:var(--tan);font-size:12px;min-height:1em;margin-top:4px}
+#drop{position:fixed;inset:0;background:rgba(255,255,232,.05);border:3px dashed #dccfba;display:none;align-items:center;justify-content:center;font-size:18px;z-index:9;pointer-events:none}#drop.on{display:flex}
+#consent{position:fixed;inset:0;background:rgba(7,6,6,.72);display:flex;align-items:center;justify-content:center;z-index:30;padding:16px}#consent[hidden]{display:none}
+#consent .box{max-width:520px;background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:22px 24px}#consent h2{margin:0 0 10px;font-size:18px}#consent li{margin:6px 0;color:#d7cbb6}
+#consent .act{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="img/favicon.svg" alt="" width="26" height="26">ConductionSim</a>
+  <nav><a href="./">Simulator</a><a href="valdes.html">Valdés' curves</a><a href="vcg.html">VCG</a><a href="crt.html" aria-current="page">CS lead</a><a href="about.html">About</a></nav>
+</div></header>
+
+<div class="app">
+  <div class="tool">
+    <label class="btn pri" for="file">Upload EKG</label><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" hidden>
+    <select id="sel-sample" aria-label="Sample EKGs">
+      <option value="">Samples…</option>
+      <option value="ptbxl-08277-sinus">Sinus rhythm</option>
+      <option value="ptbxl-19859-avb1">First-degree AV block</option>
+      <option value="ptbxl-00172-rbbb">Right bundle branch block</option>
+      <option value="ptbxl-00618-lbbb">Left bundle branch block</option>
+      <option value="ptbxl-19974-af-lbbb">Atrial fibrillation with LBBB</option>
+      <option value="ptbxl-10994-pac">Premature atrial complex</option>
+      <option value="ptbxl-01222-wenckebach">Mobitz I (Wenckebach)</option>
+      <option value="ptbxl-00018-flutter">Atrial flutter</option>
+    </select>
+    <div id="status" role="status"></div>
+    <div class="prog" id="prog"><i></i></div>
+  </div>
+
+  <div class="lay">
+    <div>
+      <div class="card"><div class="picks" id="picks"></div></div>
+      <div class="card">
+        <div class="stats">
+          <div class="stat"><small>QRS</small><b id="sQ">–</b></div>
+          <div class="stat"><small>Δ vs intrinsic</small><b id="sD">–</b></div>
+          <div class="stat"><small>%RLD</small><b id="sR">–</b></div>
+          <div class="stat"><small>LV activation SD</small><b id="sS">–</b></div>
+        </div>
+        <div id="where"></div>
+      </div>
+      <div class="card">
+        <div class="bar"><div class="seg" id="tabs"><button data-v="ecg" class="on">12-lead</button><button data-v="map">Conduction map</button><button data-v="heat">Site heatmap</button></div></div>
+        <div class="view on" id="v-ecg"><div class="scroll"><canvas id="ecg"></canvas></div></div>
+        <div class="view" id="v-map">
+          <div class="bar"><div class="seg" id="mapmode"><button data-m="act" class="on">Activation</button><button data-m="fus">Fusion</button><button data-m="delta">Δ vs intrinsic</button></div><button class="btn" id="play" aria-label="Play activation">▶</button></div>
+          <div class="mapgrid"><canvas id="v3" aria-label="3D heart, drag to rotate"></canvas><canvas id="bull" aria-label="LV bullseye"></canvas></div>
+          <div class="legend" id="mapleg"></div>
+        </div>
+        <div class="view" id="v-heat">
+          <div class="seg" id="metric"><button data-k="comp" class="on">Best overall</button><button data-k="qrs">QRS</button><button data-k="sd">LV synchrony</button><button data-k="rld">%RLD</button></div>
+          <canvas id="heat" style="margin-top:8px"></canvas>
+          <div class="legend"><span id="lha">best</span><i></i><span id="lhb">worst</span></div>
+        </div>
+      </div>
+    </div>
+    <aside class="card ctl">
+      <h2>Lead</h2>
+      <label for="model">Model</label><select id="model"></select>
+      <label for="branch">CS branch</label><select id="branch"></select>
+      <label for="depth">Tip depth <b id="depthv"></b></label><input type="range" id="depth" min="0" max="100" step="5" value="50">
+      <label for="vec">LV vector</label><select id="vec"></select>
+      <h2>Pacing</h2>
+      <div class="seg" id="mode"><button data-m="biv" class="on">BiV</button><button data-m="lv">LV</button><button data-m="rv">RV</button><button data-m="intrinsic">Intrinsic</button></div>
+      <label for="sync">SyncAV™ offset <b id="syncv"></b></label><input type="range" id="sync" min="0" max="80" step="5" value="50">
+      <label for="vv">RV–LV delay <b id="vvv"></b></label><input type="range" id="vv" min="-80" max="80" step="5" value="0">
+      <div class="chk"><input type="checkbox" id="mpp"><label for="mpp" style="margin:0;color:var(--ink);font-size:13px">MultiPoint™</label></div>
+      <div id="mppbox" hidden>
+        <label for="vec2">LV2 vector</label><select id="vec2"></select>
+        <label for="d12">LV1 → LV2 <b id="d12v"></b></label><input type="range" id="d12" min="5" max="80" step="5" value="5">
+      </div>
+      <div class="warn" id="mppnote"></div>
+      <h2>OPSITE 2 segment</h2>
+      <svg id="eye" viewBox="0 0 300 190" style="width:100%" aria-label="LV segments"></svg>
+    </aside>
+  </div>
+</div>
+
+<footer class="site"><div class="wrap">
+  <span>Educational use only. Not a medical device. Not medical advice.</span>
+  <span><a href="about.html#credits">Credits &amp; licences</a> · <a href="about.html#privacy">Privacy</a></span>
+  <span>© 2026 ConductionSim</span>
+</div></footer>
+
+<div id="drop">Drop the EKG file</div>
+<div id="consent" hidden role="dialog" aria-modal="true" aria-labelledby="consent-h">
+  <div class="box">
+    <h2 id="consent-h">Before you upload</h2>
+    <ul>
+      <li><b>Educational use only.</b> ConductionSim is a teaching simulation. It is not a medical device and must not be used for diagnosis, treatment or procedure planning.</li>
+      <li><b>Your file stays on this device.</b> The EKG is read inside your browser; nothing is uploaded to a server.</li>
+      <li><b>Remove identifiers.</b> Crop out names, dates of birth and record numbers before sharing screenshots.</li>
+    </ul>
+    <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
+  </div>
+</div>
+
+<script src="js/digitizer.js"></script>
+<script src="js/tracenet.js"></script>
+<script src="js/interpret.js"></script>
+<script src="js/ekgshare.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/crtmodel.js"></script>
+<script src="js/crt.js"></script>
+</body>
+</html>

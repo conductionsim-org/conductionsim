@@ -420,6 +420,6 @@
   // re-run only the forward model (new orientation) on an existing activation / recovery
   function reforward(H, r, s) { return forwardECG(H, r.at, r.rt, { T: r.T, dt: 1, gain: (s && s.gain) || H.gain || 1, tauR: s && s.tauR }); }
 
-  const api = { setOrientation, reforward, orientMat, rotMat, create, solve, simulate, forwardECG, recovery, gradients, defaults, erWeights, ER_SEGS, LEADS, CL, K };
+  const api = { baseParams, finish, sinusSources, setOrientation, reforward, orientMat, rotMat, create, solve, simulate, forwardECG, recovery, gradients, defaults, erWeights, ER_SEGS, LEADS, CL, K };
   if (typeof module !== 'undefined') module.exports = api; else root.HeartEngine = api;
 })(this);
