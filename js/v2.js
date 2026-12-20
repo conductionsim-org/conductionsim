@@ -2074,6 +2074,18 @@ function cvHiLeads() {
   else for (const it of pairs) for (const l of it.pair) out[l] = 'ab';
   return out;
 }
+function cvPairFrame() {
+  const D = S.cv.data; G.pf = null;
+  if (!D || !D.items || D.items.length !== 1 || !D.items[0].pair) return;
+  const g = S.lab.geo || labGeo(); if (!g || !g.apex) return;
+  const A = S.H.A, P = S.H.pos, sa = [P[3*A.sa], P[3*A.sa+1], P[3*A.sa+2]], ap = g.apex, Lt = Math.hypot(...sub(ap, sa));
+  const e3 = norm(sub(ap, sa)), uw = u => norm([u[0], -u[1], u[2]]), it = D.items[0], ua = CV_U[it.pair[0]], ub = CV_U[it.pair[1]];
+  const wa = uw(ua), e1 = norm(sub(wa, e3.map(v => v * dot(wa, e3)))); let e2 = cross(e3, e1); if (dot(e2, uw(ub)) < 0) e2 = e2.map(v => -v);
+  const O = [0, 1, 2].map(c => (sa[c] + ap[c]) / 2), Lx = 0.42 * Lt;
+  G.pf = { O, sa, ap, e1, e2, e3, ua, ub, Lt, Lx, s: Lx * 0.92 / D.mx };
+}
+// curve point -> world: through the pair frame when one pair is shown, else in the true lead directions
+function cvW(p) { const f = G.pf; if (!f) return cvToWorld(p); const a = dot(p, f.ua), b = dot(p, f.ub); return [0, 1, 2].map(c => f.O[c] + f.s * (a * f.e1[c] + b * f.e2[c])); }
 // grid box around the heart for a single selected curve: a Valdés pair (axes A, B and time) or Frank's (X, Y, Z).
 // All six faces are built once; each frame draws only the three on the far side from the camera, so it stays behind.
 function cvCage() {
@@ -2081,11 +2093,12 @@ function cvCage() {
   const lab = $('#labels'); (G.axEls || []).forEach(e => e.remove()); G.axEls = [];
   if (G.rib) { ribUpload(G.rib.axes, { p: [], n: [], c: [], k: [] }); ribUpload(G.rib.time, { p: [], n: [], c: [], k: [] }); }
   if (!D || !D.items || D.items.length !== 1 || !G.rib) return;
-  const it = D.items[0], C = S.H.Cv, w = u => norm([u[0], -u[1], u[2]]);
+  const it = D.items[0], C = S.H.Cv;
   let E, Lx, names, cols;
-  if (it.pair) { const ua = w(CV_U[it.pair[0]]), ub = w(CV_U[it.pair[1]]), n = norm(cross(ua, ub)); E = [ua, ub, n]; Lx = [62, 62, 70]; names = [it.pair[0] + ' +', it.pair[1] + ' +', 't']; cols = [CV_COL.aTx, CV_COL.bTx, null]; }
+  let C0 = C;
+  if (it.pair) { if (!G.pf) return; const f = G.pf; C0 = f.O; E = [f.e1, f.e2, f.e3]; Lx = [f.Lx, f.Lx, f.Lt / 2]; names = [it.pair[0] + ' +', it.pair[1] + ' +', 't (SA → apex)']; cols = [CV_COL.aTx, CV_COL.bTx, null]; }
   else { E = [[1, 0, 0], [0, -1, 0], [0, 0, 1]]; Lx = [62, 62, 62]; names = ['X +', 'Y +', 'Z +']; cols = [null, null, null]; }
-  const P = [], faces = [], at = (k, s, i, u, j, v) => [0, 1, 2].map(c => C[c] + s * Lx[k] * E[k][c] + u * E[i][c] + v * E[j][c]);
+  const P = [], faces = [], at = (k, s, i, u, j, v) => [0, 1, 2].map(c => C0[c] + s * Lx[k] * E[k][c] + u * E[i][c] + v * E[j][c]);
   for (let k = 0; k < 3; k++) for (const sg of [-1, 1]) {
     const i = (k + 1) % 3, j = (k + 2) % 3, st0 = P.length / 3, ni = 6, nj = 6;
     for (let q = -ni; q <= ni; q++) { const u = q / ni * Lx[i]; P.push(...at(k, sg, i, u, j, -Lx[j]), ...at(k, sg, i, u, j, Lx[j])); }
@@ -2093,19 +2106,19 @@ function cvCage() {
     faces.push({ k, sg, start: st0, count: P.length / 3 - st0 });
   }
   const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW);
-  G.cage = { b, faces, E, C };
+  G.cage = { b, faces, E, C: C0 };
   // axis labels at the positive ends
-  G.axLab = E.map((e, k) => [[0, 1, 2].map(c => C[c] + e[c] * (Lx[k] + 8)), names[k], cols[k]]);
+  G.axLab = E.map((e, k) => [[0, 1, 2].map(c => C0[c] + e[c] * (Lx[k] + 8)), names[k], cols[k]]);
   G.axEls = G.axLab.map(([, t, col]) => { const d = document.createElement('div'); d.className = 'lab axlab'; d.textContent = t; if (col) d.style.color = col; lab.appendChild(d); return d; });
   // axis tubes (lead A, lead B; time axis fainter) and, for a pair, the curve unrolled along time
   const A = { p: [], n: [], c: [], k: [] }, T = { p: [], n: [], c: [], k: [] };
   E.forEach((e, k) => { const L = Lx[k], col = it.pair ? (k === 0 ? CV_COL.a : k === 1 ? CV_COL.b : CV_COL.grid.slice(0, 3)) : CV_COL.grid.slice(0, 3);
-    tubeTris([[0, 1, 2].map(c => C[c] - e[c] * L), [0, 1, 2].map(c => C[c] + e[c] * L)], [-1, -1], it.pair && k < 2 ? 0.35 : 0.22, col, A, 6); });
+    tubeTris([[0, 1, 2].map(c => C0[c] - e[c] * L), [0, 1, 2].map(c => C0[c] + e[c] * L)], [-1, -1], it.pair && k < 2 ? 0.35 : 0.22, col, A, 6); });
   const pts = it.pr || it.pm;
   if (it.pair && pts) { const idx = []; pts.forEach((p, i) => { const sg = D.seg[i]; if (sg && S.cv.win[sg]) idx.push(i); });
-    if (idx.length > 1) { const k0 = D.ks[idx[0]], k1 = D.ks[idx[idx.length - 1]], n = E[2];
+    if (idx.length > 1) { const k0 = D.ks[idx[0]], k1 = D.ks[idx[idx.length - 1]], n = E[2], hl = Lx[2];
       let run = [], rk = []; const flush = () => { if (run.length > 1) tubeTris(run, rk, 0.4, CV_COL.t, T); run = []; rk = []; };
-      let prev = -2; for (const i of idx) { if (i !== prev + 1) flush(); const q = cvToWorld(pts[i]), tt = -Lx[2] + 2 * Lx[2] * (D.ks[i] - k0) / Math.max(1, k1 - k0); run.push([q[0] + n[0] * tt, q[1] + n[1] * tt, q[2] + n[2] * tt]); rk.push(i); prev = i; }
+      let prev = -2; for (const i of idx) { if (i !== prev + 1) flush(); const q = cvW(pts[i]), tt = -hl + 2 * hl * (D.ks[i] - k0) / Math.max(1, k1 - k0) /* SA node at the first sample, apex at the last */; run.push([q[0] + n[0] * tt, q[1] + n[1] * tt, q[2] + n[2] * tt]); rk.push(i); prev = i; }
       flush(); } }
   ribUpload(G.rib.axes, A); ribUpload(G.rib.time, T);
 }
@@ -2130,15 +2143,16 @@ function ribUpload(o, out) {
 function cvHeartGeom() {
   if (!G.rib) G.rib = { tube: {}, fan: {}, arrow: {}, axes: {}, time: {} };
   const D = S.cv.data, T = { p: [], n: [], c: [], k: [] }, F = { p: [], n: [], c: [], k: [] };
+  cvPairFrame();
   if (D && D.items) {
-    const C = S.H.Cv, many = D.items.length > 1, r = many ? 0.3 : 0.45, fa = many ? 0.1 : 0.3;
+    const C = G.pf ? G.pf.O : S.H.Cv, many = D.items.length > 1, r = many ? 0.3 : 0.45, fa = many ? 0.1 : 0.3;
     for (const it of D.items) { const pts = it.pr || it.pm, col = it.pr ? PAL.teal : PAL.gold; if (!pts) continue;
       let run = [], rk = [];
       const flush = () => { if (run.length > 1) { tubeTris(run, rk, r, col, T);
         for (let q = 0; q < run.length - 1; q++) { const a = run[q], b = run[q + 1], nn = norm(cross(sub(a, C), sub(b, C)));
           for (const w of [C, a, b]) { F.p.push(...w); F.n.push(...nn); F.c.push(...col); F.k.push(rk[q + 1], fa); } } }
         run = []; rk = []; };
-      pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; } run.push(cvToWorld(p)); rk.push(i); }); flush(); }
+      pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; } run.push(cvW(p)); rk.push(i); }); flush(); }
   }
   ribUpload(G.rib.tube, T); ribUpload(G.rib.fan, F); cvCage();
 }
@@ -2146,8 +2160,8 @@ function cvHeartGeom() {
 function cvHeartFrame() {
   if (!G.rib) return; const D = S.cv.data, i = cvIndex(), A = { p: [], n: [], c: [], k: [] };
   if (D && D.items && i >= 0 && D.seg[i] && S.cv.win[D.seg[i]]) {
-    const C = S.H.Cv, many = D.items.length > 1;
-    for (const it of D.items) { const pts = it.pr || it.pm; if (!pts) continue; const w = cvToWorld(pts[i]), L = Math.hypot(...sub(w, C)); if (L < 1.5) continue;
+    const C = G.pf ? G.pf.O : S.H.Cv, many = D.items.length > 1;
+    for (const it of D.items) { const pts = it.pr || it.pm; if (!pts) continue; const w = cvW(pts[i]), L = Math.hypot(...sub(w, C)); if (L < 1.5) continue;
       const u = sub(w, C).map(v => v / L), hl = Math.min(L * 0.3, many ? 3.2 : 4.2), base = [w[0] - u[0] * hl, w[1] - u[1] * hl, w[2] - u[2] * hl], col = [0.97, 0.96, 0.92];
       tubeTris([C, base], [-1, -1], many ? 0.22 : 0.32, col, A, 8);
       // cone: rings shrinking from the base to the tip
