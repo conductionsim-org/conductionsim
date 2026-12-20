@@ -970,9 +970,40 @@
     }
     return t;
   }
+  // ---- are the columns one continuous recording? Some printouts show each column as its own 2.5-s snippet (thick bars
+  // at the lead changes): the leads of one column are simultaneous, but the columns are not, and the rhythm strip is
+  // yet another stretch. Each column's own beats are compared with the rhythm strip's; if they do not line up, the
+  // median beats are built column by column (and rate and rhythm come from the rhythm strip alone).
+  function subD(D, names, withRhythm) { const sg = {}; for (const nm of names) if (D.segs[nm]) sg[nm] = D.segs[nm]; if (withRhythm && D.segs.rhythm) sg.rhythm = D.segs.rhythm; return Object.assign({}, D, { segs: sg }); }
+  function colGroups(D) {
+    const g = new Map();
+    for (const nm of LEADS) { const s = D.segs[nm]; if (!s) continue; const k = s.t0.toFixed(2); if (!g.has(k)) g.set(k, { names: [], t0: s.t0, t1: s.t0 + s.sig.length / D.fs }); g.get(k).names.push(nm); }
+    return [...g.values()];
+  }
+  function continuity(D, groups) {
+    const rh = D.segs.rhythm && D.segs.rhythm.length ? detectQRS(subD(D, [], true)) : null;
+    if (!rh || rh.beats.length < 3 || groups.length < 2) return { disc: false };
+    const rt = rh.beats.map(b => b.c / D.fs), bad = [];
+    for (const G of groups) {
+      const q = detectQRS(subD(D, G.names, false)); if (!q) continue;
+      // within one RR (from the rhythm strip) only the strongest detection is a QRS; the others are T waves or bars
+      const rrR = rt.length > 1 ? medianOf(rt.slice(1).map((t, k) => t - rt[k])) : 1;
+      const cand = q.beats.map(b => ({ t: b.c / D.fs, e: b.e })).filter(b => b.t > G.t0 + 0.16 && b.t < G.t1 - 0.16).sort((a, b) => b.e - a.e), kept = [];
+      for (const b of cand) if (b.e > 0.35 * (cand[0] ? cand[0].e : 0) && kept.every(k => Math.abs(k - b.t) > 0.6 * rrR)) kept.push(b.t);
+      const lt = kept.sort((a, b) => a - b); G.local = lt;   // lead-change bars sit at the column edges
+      if (lt.length < 1) continue;
+      const hit = lt.filter(t => rt.some(r => Math.abs(r - t) < 0.06)).length;
+      if (hit / lt.length < 0.6) bad.push(G);
+    }
+    // one mismatching column can be a mis-detection; two or more mean the columns are separate snippets
+    return { disc: bad.length >= Math.min(2, groups.length - 1), rhythmOnly: true };
+  }
+
   function measure(D, opt) {
     opt = opt || {};
     const fs = D.fs, segs = D.segs;
+    const groups = colGroups(D), CT = continuity(D, groups);
+    const DA = D; if (CT.disc) D = subD(D, [], true);      // beats, rate, rhythm, P waves: the rhythm strip
     const Q = detectQRS(D);
     if (!Q || Q.beats.length < 2) return { ok: false, hr: 0, rr: [], rrCV: 0, beatTimes: [] };
     const beats = Q.beats;
@@ -992,7 +1023,8 @@
     // dominant beats only: premature beats (PAC/PVC) are excluded from the median template
     const alT = beatTimes;
     const dom = alT.filter((t, k) => !(k && rr[k - 1] < 0.8 * rrMed));
-    for (const nm of LEADS) {
+    let colW = null; if (CT.disc) colW = colMedians(DA, groups, pre, post, rrMed, med);
+    else for (const nm of LEADS) {
       const s = segs[nm]; if (!s) continue;
       const acc = new Float64Array(pre + post), cnt = new Float64Array(pre + post); let nb = 0;
       for (const bt of (dom.length >= 2 ? dom : alT)) {
@@ -1021,7 +1053,10 @@
       if (on2 - on > Math.round(0.02 * fs)) on = on2 - Math.round(0.01 * fs);
     }
     let off = imax; while (off < offMax && !(sv.slice(off, off + hold).every(v => v < th))) off++; off += Math.round(hold / 2);
-    const qrs = (off - on) / fs * 1000;
+    let qrs = (off - on) / fs * 1000;
+    // separate-snippet columns: the onset is the common aligned one, the width the widest column's own (QRS duration runs
+    // from the earliest onset to the latest offset in any lead)
+    if (colW && colW.length) { const w = Math.max(...colW); if (typeof window !== 'undefined') window.__colW = colW; on = pre - Math.round(0.035 * fs); off = on + Math.round(w / 1000 * fs); qrs = w; }
     const area = {}, amp = {};
     for (const nm of names) {
       const m = med[nm].sig; let a = 0, mx = -1e9, mn = 1e9, imx = on, imn = on;
@@ -1091,10 +1126,42 @@
     // per-beat QRS width (from the energy envelope) to separate narrow premature beats from ventricular ones
     const qrsBeat = beats.map(b => (b.off - b.on) / fs * 1000); const eMed = medianOf(beats.map(b => b.e));
     return {
+      columnsSeparate: !!CT.disc,
       ok: true, hr, rr, rrMed, rrCV, beatTimes, beats: beats.map((b, k) => ({ t: b.c / fs, on: b.on / fs, off: b.off / fs, qrs: qrsBeat[k], pr: AV.perBeat[k].pr, p: AV.perBeat[k].t, e: b.e / (eMed || 1) })),
       med, pre, post, fs, on, off, qrs, area, amp, axis, jw, pr, pPresent, pAmp, aw, qt, qtc, tPol, nBeats: beatTimes.length,
       pBeats, quality: AT ? AT.quality : null, atrial: AT ? { dbg: AT.dbg, spec: AT.spec, hidden: AT.hidden, pol: AT.pol, tAmp: AT.tAmp, noise: AT.noise, lead: AT.primaryLead, onOff: AT.onOff } : null, av: AV, edited: !!opt.pOverride
     };
+  }
+
+  // median beats column by column: each column's beats come from its own (simultaneous) leads, then every column's
+  // median is shifted so its QRS onset sits at the same sample (the onset where the column's summed slope rises)
+  function colMedians(D, groups, pre, post, rrMed, med) {
+    const fs = D.fs, n = pre + post, target = pre - Math.round(0.035 * fs), widths = [];
+    for (const G of groups) {
+      let bt = G.local; if (!bt) { const q = detectQRS(subD(D, G.names, false)); bt = q ? q.beats.map(b => b.c / fs) : []; }
+      if (!bt.length) continue;
+      const al = bt.length >= 2 ? alignBeats(subD(D, G.names, false), bt, rrMed) : bt;
+      const gm = {};
+      for (const nm of G.names) { const s = D.segs[nm]; const acc = new Float64Array(n), cnt = new Float64Array(n); let nb = 0;
+        for (const t of al) { const k = Math.round((t - s.t0) * fs); const a = Math.max(0, k - pre), b = Math.min(s.sig.length, k + post); if (b - a < n * 0.55) continue; for (let j = a; j < b; j++) { acc[j - k + pre] += s.sig[j]; cnt[j - k + pre]++; } nb++; }
+        if (!nb) continue; const m = new Float64Array(n); let last = 0;
+        for (let j = 0; j < n; j++) { if (cnt[j]) last = acc[j] / cnt[j]; m[j] = cnt[j] ? acc[j] / cnt[j] : last; }
+        gm[nm] = { sig: m, nb }; }
+      const nms = Object.keys(gm); if (!nms.length) continue;
+      // the column's QRS onset: summed slope rises above 15 % of its peak near the centre
+      const sv = new Float64Array(n); for (const nm of nms) { const m = gm[nm].sig; for (let j = 1; j < n - 1; j++) sv[j] += Math.abs(m[j + 1] - m[j - 1]); }
+      let pk = pre, pv = 0; for (let j = pre - Math.round(0.06 * fs); j < pre + Math.round(0.06 * fs); j++) if (j > 0 && j < n && sv[j] > pv) { pv = sv[j]; pk = j; }
+      const svs = Array.from(sv).sort((a, b) => a - b), base = svs[Math.floor(svs.length * 0.1)], th = base + 0.15 * (pv - base);
+      let on = pk; while (on > pk - Math.round(0.1 * fs) && sv[on - 1] > th) on--;
+      const sh = target - on;
+      // this column's own QRS width (its leads are simultaneous): slope back under 12 % after the peak
+      { const th2 = base + 0.12 * (pv - base), hold = Math.round(0.012 * fs); let on2 = pk; while (on2 > pk - Math.round(0.1 * fs) && !sv.slice(on2 - hold, on2).every(v => v < th2)) on2--;
+        let off2 = pk; while (off2 < Math.min(n - hold, pk + Math.round(0.2 * fs)) && !sv.slice(off2, off2 + hold).every(v => v < th2)) off2++;
+        widths.push((off2 - on2) / fs * 1000); }
+      for (const nm of nms) { const m = gm[nm].sig, o = new Float64Array(n); for (let j = 0; j < n; j++) o[j] = m[Math.max(0, Math.min(n - 1, j - sh))];
+        const bl = medianOf(o.subarray(0, Math.max(5, Math.round(0.12 * n)))); for (let j = 0; j < n; j++) o[j] -= bl; med[nm] = { sig: o, nb: gm[nm].nb }; }
+    }
+    return widths;
   }
 
   // ---- atrial waves on the median beat: P wave measures and the atrial repolarization (Ta) wave, after Bhardwaj et al.

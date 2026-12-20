@@ -10,161 +10,110 @@
 <link rel="canonical" href="https://conductionsim.org/">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="ConductionSim — 12-lead EKG to 3D cardiac conduction"><meta property="og:description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim">
-<style>
-:root{--bg:#0e0d0c;--pn:#171513;--pn2:#1e1d1a;--ln:#312e29;--tx:#f8ead3;--mu:#a9a08f;--ac:#dccfba;--bl:#c6bba8;--trace:#ddd78d}
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-button,select,input{font:inherit;color:inherit}
-header{display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--ln);background:var(--pn)}
-header h1{font-size:15px;font-weight:600;margin:0;white-space:nowrap}
-header h1 span{color:var(--mu);font-weight:400}
-.btn{background:var(--pn2);border:1px solid var(--ln);border-radius:7px;padding:6px 11px;cursor:pointer}
-.btn:hover{border-color:#433f39}.btn.pri{background:#312e29;border-color:#565149;color:#fff6dd}
-select{background:var(--pn2);border:1px solid var(--ln);border-radius:7px;padding:5px 8px}
-#status{flex:1;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#status.err{color:#dcbf85}
-main{display:grid;grid-template-columns:1fr 460px;height:calc(100% - 49px - 132px)}
-#vp{position:relative;min-height:0}
-#view{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
-#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.lab{position:absolute;transform:translate(8px,-50%);font-size:11px;color:#f3e5ce;background:rgba(14,13,12,.62);padding:1px 6px;border-radius:4px;white-space:nowrap;border-left:2px solid #999082}
-#disp{position:absolute;left:10px;bottom:10px;background:rgba(23,22,19,.85);border:1px solid var(--ln);border-radius:9px;padding:8px 10px;display:grid;grid-template-columns:auto auto;gap:3px 14px;font-size:12px}
-#disp label{display:flex;gap:6px;align-items:center;white-space:nowrap}
-#disp .disp-grip{grid-column:1/-1;cursor:grab;color:var(--mu);font-size:11px;user-select:none;-webkit-user-select:none;touch-action:none;margin:-2px 0 2px;letter-spacing:.02em}#disp .disp-grip:active{cursor:grabbing}
-#disp .disp-hint{grid-column:1/-1;color:var(--mu);font-size:11.5px;border-top:1px solid var(--ln);padding-top:5px;margin-top:2px}
-#view-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mu);pointer-events:none}
-aside{border-left:1px solid var(--ln);background:var(--pn);display:flex;flex-direction:column;min-height:0}
-.tabs{display:flex;border-bottom:1px solid var(--ln)}
-.tab{flex:1;background:none;border:0;padding:9px;cursor:pointer;color:var(--mu);border-bottom:2px solid transparent}
-.tab.on{color:var(--tx);border-bottom-color:var(--ac)}
-.pane{display:none;overflow:auto;padding:10px 12px;flex:1}.pane.on{display:block}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
-.row label{color:var(--mu);font-size:12px;display:flex;gap:5px;align-items:center}
-.row input[type=number]{width:62px;background:var(--pn2);border:1px solid var(--ln);border-radius:6px;padding:4px 6px}
-#ecg-wrap{position:relative;border:1px solid var(--ln);border-radius:8px;overflow:hidden;background:#fff;margin-bottom:10px}
-#ecg-wrap.empty{background:var(--pn2);height:150px}
-#ecg-wrap.empty::after{content:'Upload a 12-lead ECG (PDF, JPEG or PNG) — or drop it anywhere on the page';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mu);text-align:center;padding:20px}
-#ecg-img{width:100%;display:block;cursor:crosshair;touch-action:pan-x pan-y pinch-zoom}#ecg-wrap.pedit #ecg-img{cursor:copy}.btn[aria-pressed=true]{background:#423f38;border-color:#898174}.btn:disabled{opacity:.45;cursor:default}
-.hint{color:var(--mu);font-size:11.5px;margin:4px 0 10px}
-h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:14px 0 6px;font-weight:600}
-.cmpw{position:relative;height:260px;border:1px solid var(--ln);border-radius:8px;background:#0a0908}
-#cmp,#cmp-cur{position:absolute;inset:0;width:100%;height:100%}#cmp-cur{pointer-events:none}
-.f{padding:8px 0;border-bottom:1px solid var(--ln)}.fk{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}.fv{font-weight:600;margin:1px 0}.fd{color:#d7cbb6}.fr{color:#91897b;font-size:11px;font-style:italic;margin-top:2px}
-#model-sum{margin-top:10px;color:#d7cbb6;background:var(--pn2);border:1px solid var(--ln);border-radius:8px;padding:8px}
-.sl{display:grid;grid-template-columns:120px 1fr 48px;align-items:center;gap:8px;margin:6px 0}.sl span:last-child{text-align:right;color:var(--mu)}
-.chk{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0}
-.refs{color:var(--mu);font-size:11.5px;padding-left:16px}.refs li{margin:3px 0}
-footer{height:132px;border-top:1px solid var(--ln);background:var(--pn);padding:8px 14px;display:grid;grid-template-rows:62px auto;gap:6px}
-.stripw{position:relative}
-#strip,#strip-cur{position:absolute;inset:0;width:100%;height:100%}#strip-cur{cursor:pointer}
-.tr{display:flex;align-items:center;gap:8px}
-.tr .btn{padding:4px 9px;min-width:34px}
-.tr #btn-play{min-width:56px;min-height:44px;font-size:18px;padding:6px 16px;border-radius:10px}
-@media (pointer:coarse){.tr #btn-play{min-width:64px;min-height:52px;font-size:20px}.tr .btn{min-height:44px}}
-.seekw{position:relative;flex:1;height:26px}
-#seek{width:100%;margin:0;position:absolute;top:4px;accent-color:var(--ac)}
-#ticks{position:absolute;left:0;right:0;top:20px;height:6px;pointer-events:none}
-#ticks i{position:absolute;width:2px;height:6px;background:#999082;opacity:.7;transform:translateX(-1px)}
-
-#speed{width:130px;accent-color:var(--bl)}
-#drop{position:fixed;inset:0;background:rgba(255,255,232,.05);border:3px dashed var(--ac);display:none;align-items:center;justify-content:center;font-size:18px;z-index:9;pointer-events:none}#drop.on{display:flex}
-.note{font-size:11px;color:#91897b;margin-top:12px;line-height:1.45}
-@media (max-width:900px){main{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto}aside{border-left:0;border-top:1px solid var(--ln)}footer{height:auto}}
-
-.brand{display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-size:15px;white-space:nowrap}
-.nav{display:flex;gap:14px}.nav a{color:var(--mu);text-decoration:none}.nav a:hover{color:var(--tx)}
-a{color:#e3d6c0}
-#loading{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:20;color:var(--mu);text-align:center;padding:20px}
-#loading .pulse{width:46px;height:46px;border-radius:50%;background:var(--ac);animation:beat 1s infinite}
-@keyframes beat{0%,100%{transform:scale(.75);opacity:.6}15%{transform:scale(1);opacity:1}}
-#consent{position:fixed;inset:0;background:rgba(7,6,6,.72);display:flex;align-items:center;justify-content:center;z-index:30;padding:16px}
-#consent[hidden]{display:none}
-#consent .box{max-width:520px;background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:22px 24px}
-#consent h2{margin:0 0 10px;font-size:18px}#consent li{margin:6px 0;color:#d7cbb6}
-#consent .act{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
-.btn:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #dccfba;outline-offset:2px}
-.credit{font-size:11px;color:#91897b;margin-top:10px}
-@media (max-width:900px){header{flex-wrap:wrap}#status{flex-basis:100%;order:9}.nav{margin-left:auto}#disp .disp-grip{display:none}#disp{position:static;margin:8px;grid-template-columns:1fr 1fr}#vp{height:auto}#view{height:56vh}main{height:auto;grid-template-rows:auto auto}.tr{flex-wrap:wrap}.seekw{flex-basis:100%;order:-1}#speed{width:100px}footer{grid-template-rows:56px auto}}
-@media (max-width:900px){footer{position:sticky;bottom:0;z-index:6;box-shadow:0 -8px 24px rgba(0,0,0,.5)}footer{grid-template-rows:44px auto}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}
-#sel-demo{max-width:100%;min-width:0}
-.numf{color:var(--mu);display:flex;gap:5px;align-items:center;white-space:nowrap}.numf input{width:62px;background:var(--pn2);border:1px solid var(--ln);border-radius:6px;padding:4px 6px;color:var(--tx);font-variant-numeric:tabular-nums}
-</style>
+<link rel="stylesheet" href="css/v2.css">
+<link rel="stylesheet" href="css/v2-light.css" media="(prefers-color-scheme: light)">
 </head>
 <body>
-<div id="loading"><div class="pulse"></div><div>Loading the heart model…</div></div>
-<header>
-  <a class="brand" href="./"><img src="img/favicon.svg" alt="" width="22" height="22"><b>ConductionSim</b></a>
-  <nav class="nav"><a href="valdes.html">Valdés' curves</a><a href="vcg.html">VCG</a><a href="about.html">About</a></nav>
-  <label class="btn pri" for="file">Upload ECG</label><input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" hidden>
-  <select id="sel-demo" title="Sample EKGs and demonstrations">
-    <option value="">Samples…</option>
-    <option value="af">Atrial fibrillation</option>
-    <option value="sample:ptbxl-19974-af-lbbb">Atrial fibrillation with LBBB</option>
-    <option value="afl">Atrial flutter, 2:1</option>
-    <option value="aflv">Atrial flutter, variable conduction</option>
-    <option value="eat">Atrial tachycardia, low right atrial focus</option>
-    <option value="avnrt">AV nodal re-entrant tachycardia</option>
-    <option value="chb">Complete heart block</option>
-    <option value="er">Early repolarization (inferolateral J waves)</option>
-    <option value="avb1">First-degree AV block</option>
-    <option value="lafb">Left anterior fascicular block</option>
-    <option value="lbbb">Left bundle branch block</option>
-    <option value="normal">Normal sinus rhythm</option>
-    <option value="sample:ptbxl-10994-pac">Premature atrial complex</option>
-    <option value="rbbb">Right bundle branch block</option>
-    <option value="avb2">Second-degree AV block, 2:1</option>
-    <option value="wenck">Second-degree AV block, Mobitz I (Wenckebach)</option>
-    <option value="mobitz2">Second-degree AV block, Mobitz II</option>
-    <option value="sample:vt">VT — computer-generated EKG</option>
-    <option value="vt_apex">VT — LV apical</option>
-    <option value="vt_inf">VT — LV inferobasal</option>
-    <option value="vt_rvot">VT — RVOT</option>
-  </select>
-  <div id="status"></div>
-</header>
-<main>
-  <section id="vp">
-    <canvas id="view"></canvas><div id="labels"></div><div id="view-msg"></div>
-    <div id="disp">
-      <div class="disp-grip" title="Drag to move" aria-hidden="true">⠿ View options</div>
-      <label><input type="radio" name="mode" value="wave" checked> Propagating wave</label>
-      <label><input id="t-cs" type="checkbox" checked> Conduction system</label>
-      <label><input type="radio" name="mode" value="act"> Activation isochrones</label>
-      <label><input id="t-purk" type="checkbox" checked> Purkinje fibers</label>
-      <label><input type="radio" name="mode" value="rep"> Recovery map</label>
-      <label><input id="t-lab" type="checkbox"> Labels</label>
-      <div class="disp-hint">Click to set ectopic focus · Click again to remove</div>
-    </div>
-  </section>
-  <aside>
-    <div class="pane on" id="pane-ecg">
-      <div class="row">
-        <label>Layout <select id="sel-layout"><option value="auto">auto</option><option>3x4</option><option>3x4+1</option><option>3x4+2</option><option>3x4+3</option><option>6x2</option><option>12x1</option></select></label>
-        <label>Speed <select id="sel-speed"><option value="25">25 mm/s</option><option value="50">50 mm/s</option></select></label>
-      </div>
-      <div class="row">
-        <label><input id="chk-trace" type="checkbox" checked> show extracted traces</label>
-        <button class="btn" id="btn-reanalyse">Re-analyse</button>
-      </div>
-      <div class="row"><button class="btn" id="btn-pedit" aria-pressed="false" disabled>Edit P waves</button><button class="btn" id="btn-pauto" hidden>Use automatic P waves</button><span id="p-sum" class="hint" style="margin:0"></span></div>
-      <div id="ecg-wrap" class="empty"><canvas id="ecg-img"></canvas></div>
-      <h3>Median beat vs model (QRS-aligned)</h3>
-      <div class="cmpw"><canvas id="cmp"></canvas><canvas id="cmp-cur"></canvas></div>
-    </div>
-  </aside>
-</main>
-<footer>
-  <div class="stripw"><canvas id="strip"></canvas><canvas id="strip-cur"></canvas></div>
-  <div class="tr">
-    <button class="btn" id="btn-back" title="Step back 5 milliseconds (← key)" aria-label="Step back 5 milliseconds">−5 ms</button>
-    <button class="btn" id="btn-play" aria-label="Pause">❚❚</button>
-    <button class="btn" id="btn-fwd" title="Step forward 5 milliseconds (→ key)" aria-label="Step forward 5 milliseconds">+5 ms</button>
-    <div class="seekw"><input id="seek" type="range" min="0" max="10" value="0" step="0.001" aria-label="Seek"><div id="ticks"></div></div>
-    <label class="numf">Heart rate <input id="m-hr" type="number" inputmode="numeric" min="30" max="250" step="1" value="70" aria-label="Heart rate in beats per minute"> bpm</label>
-    <label class="numf">PRI <input id="m-pr" type="number" inputmode="numeric" min="80" max="500" step="5" value="160" aria-label="PR interval in milliseconds"> ms</label>
-    <label style="color:var(--mu);display:flex;gap:6px;align-items:center">Speed <input id="speed" type="range" min="-2" max="0" step="0.01" value="-0.92" aria-label="Playback speed"><span id="speed-v" style="min-width:48px">0.12×</span></label>
+<div id="loading"><div class="pulse"></div></div>
+
+<canvas id="view" aria-label="3D heart in the chest: drag to turn, scroll to zoom, click to place an ectopic focus"></canvas>
+<div id="labels"></div><div id="view-msg"></div>
+
+<!-- top bar -->
+<a class="brand" href="./"><img src="img/favicon.svg" alt="" width="20" height="20"><span>ConductionSim</span></a>
+
+<div id="ekg-pick">
+  <div class="bar">
+    <button id="btn-play" aria-label="Pause">❚❚</button>
+    <button id="pick-btn" aria-haspopup="listbox" aria-expanded="false"><span id="pick-name">Normal sinus rhythm</span></button>
   </div>
-</footer>
-<div id="drop">Drop the ECG file</div>
+  <div id="pick-menu" class="pop" hidden>
+    <label class="upl" for="file"><b>Upload EKG</b></label>
+    <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" hidden>
+    <div id="pick-list" role="listbox"></div>
+  </div>
+  <div id="status" aria-live="polite"></div>
+</div>
+
+<div class="topr">
+  <button id="wv-btn" class="pill" aria-pressed="false">Waves</button>
+  <button id="cv-btn" class="pill" aria-pressed="false">Curves</button>
+  <button id="lab-btn" class="pill" aria-pressed="false">Lead Lab</button>
+</div>
+
+<!-- Waves: the map shown on the heart -->
+<section id="waves" hidden aria-label="Waves">
+  <div class="lab-h"><b>Waves</b><button id="wv-x" class="ic" aria-label="Close">✕</button></div>
+  <div class="seg" id="maps-seg" role="radiogroup" aria-label="Map">
+    <button data-m="wave" class="on">Wave</button><button data-m="act">Activation</button><button data-m="rep">Repolarization</button><button data-m="cond">Conduction</button>
+  </div>
+</section>
+<div id="maps">
+  <!-- shown with every module -->
+  <div class="vis">
+    <label><input id="t-cs" type="checkbox" checked> Conduction system</label>
+    <label><input id="t-purk" type="checkbox" checked> Purkinje fibers</label>
+    <label><input id="t-tor" type="checkbox" checked> Torso</label>
+    <label><input id="t-elec" type="checkbox"> Electrodes</label>
+    <label><input id="t-lab" type="checkbox"> Labels</label>
+    <label><input id="t-ekg" type="checkbox" checked> Surface EKG</label>
+  </div>
+  <div id="legend" hidden><canvas id="legend-c" width="14" height="150"></canvas><div class="lv"><span id="lg-hi"></span><span id="lg-mid"></span><span id="lg-lo"></span></div><div id="lg-key"></div></div>
+</div>
+
+<!-- bottom-right: resultant vs modeled 12-lead -->
+<div id="ekg-card">
+  <div class="card-h"><span class="lg"><i class="sw ref"></i><span id="lg-ref">EKG</span><i class="sw mod"></i><span id="lg-mod">Model</span></span><span id="card-qrs"></span><button id="card-x" class="ic" title="Enlarge" aria-label="Enlarge">⤢</button></div>
+  <div id="lead-chips" class="chips"></div>
+  <div class="cmpw"><canvas id="cmp"></canvas><canvas id="cmp-cur"></canvas></div>
+  <div id="src" hidden>
+    <div class="row">
+      <select id="sel-layout" title="Layout"><option value="auto">auto</option><option>3x4</option><option>3x4+1</option><option>3x4+2</option><option>3x4+3</option><option>6x2</option><option>12x1</option></select>
+      <select id="sel-speed" title="Paper speed"><option value="25">25 mm/s</option><option value="50">50 mm/s</option></select>
+      <label><input id="chk-trace" type="checkbox" checked> traces</label>
+      <button class="btn" id="btn-reanalyse">Re-analyse</button>
+      <button class="btn" id="btn-pedit" aria-pressed="false" disabled>P waves</button><button class="btn" id="btn-pauto" hidden>Auto P</button><span id="p-sum"></span>
+    </div>
+    <div id="ecg-wrap" class="empty"><canvas id="ecg-img"></canvas></div>
+  </div>
+</div>
+
+<!-- Frank and other orthogonal curves -->
+<section id="curves" class="side" hidden aria-label="Orthogonal curves">
+  <div class="lab-h"><b>Curves</b><button id="cv-x" class="ic" aria-label="Close">✕</button></div>
+  <div class="chips" id="cv-sel"></div>
+  <div class="cvrow"><div class="seg sm" id="cv-win"><button data-w="P">P</button><button data-w="QRS" class="on">QRS</button><button data-w="T" class="on">T</button></div>
+    <label class="cvchk"><input id="cv-heart" type="checkbox" checked> In heart</label></div>
+  <canvas id="cv-time" aria-label="Time axis, milliseconds from QRS onset"></canvas>
+  <div id="cv-plots"></div>
+  <div class="sharek" id="cv-key"></div>
+</section>
+
+<!-- Lead Lab -->
+<section id="lab" hidden aria-label="Lead Lab">
+  <div class="lab-h"><b>Lead Lab</b><button id="lab-x" class="ic" aria-label="Close">✕</button></div>
+  <div id="lab-sug" class="sug"></div>
+  <div class="lab-b">
+    <div class="fld"><span>Vein</span><div class="seg sm" id="lab-vein"></div></div>
+    <div class="fld"><span>Pole</span><div class="seg sm" id="lab-pole"></div></div>
+    <div class="fld"><span>RV lead</span><div class="seg sm" id="lab-rv"></div></div>
+    <div class="fld"><span>Pacing</span><div class="seg sm" id="lab-mode"><button data-v="off">Off</button><button data-v="rv">RV</button><button data-v="lv">LV</button><button data-v="biv">BiV</button></div></div>
+    <div class="fld"><span>AV</span><input id="lab-av" type="range" min="60" max="220" step="10" value="120"><output id="lab-av-v">120 ms</output></div>
+    <div class="fld"><span>VV</span><input id="lab-vv" type="range" min="-40" max="40" step="10" value="0"><output id="lab-vv-v">0 ms</output></div>
+  </div>
+  <div class="lab-m" id="lab-metrics"></div>
+  <div class="share" id="lab-share"><i class="o-int"></i><i class="o-rv"></i><i class="o-lv"></i></div>
+  <div class="sharek"><span><i class="o-int"></i>Intrinsic</span><span><i class="o-rv"></i>RV</span><span><i class="o-lv"></i>LV</span></div>
+  <div class="saves">
+    <div class="saves-h"><b>Saved settings</b><button id="lab-save" class="btn sm">Quick save</button></div>
+    <div id="lab-saves"></div>
+  </div>
+</section>
+
+<footer class="disc">Educational use only · <a href="about.html">About</a></footer>
+
+<select id="sel-demo" hidden aria-hidden="true" tabindex="-1"></select>
+<div id="drop">Drop the EKG file</div>
 <div id="consent" hidden role="dialog" aria-modal="true" aria-labelledby="consent-h">
   <div class="box">
     <h2 id="consent-h">Before you upload</h2>
@@ -181,6 +130,8 @@ a{color:#e3d6c0}
 <script src="js/tracenet.js"></script>
 <script src="js/interpret.js"></script>
 <script src="js/ekgshare.js"></script>
-<script src="js/sim.js"></script>
+<script src="js/vcgmath.js"></script>
+<script src="assets/torso.js"></script>
+<script src="js/v2.js"></script>
 </body>
 </html>

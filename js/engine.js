@@ -338,6 +338,9 @@
     if (s.myoCV) p.cv[CLs.VM] = s.myoCV;
     if (s.retro != null) p.dl[CLs.PMJR] = s.retro;
     p.dl[CLs.AVN] = s.avnDelay != null ? s.avnDelay : 60;
+    // ventricular conduction scaled as a whole (His-Purkinje and working myocardium), atria untouched: used to fit the
+    // model's QRS width to a recorded EKG
+    if (s.vScale && s.vScale !== 1) for (const c of [CLs.VM, CLs.HIS, CLs.RBB, CLs.LBB, CLs.LAF, CLs.LPF, CLs.LSF, CLs.PRV, CLs.PLV, CLs.MB]) p.cv[c] *= s.vScale;
     return p;
   }
 
@@ -355,6 +358,7 @@
     if (s.rhythm === 'focal' || s.rhythm === 'vt' || s.rhythm === 'chb') {
       // ventricular focus / VT exit / escape: activation from chosen node(s); AV dissociation
       for (const i of s.focus) p.sources.push([i, 0]);
+      if (s.pace) for (const x of s.pace) p.sources.push(x);   // device pacing (node, time ms)
       p.cv[H.CL.AVN] = 0;
       const atV = solve(H, p);
       // independent sinus activation of the atria (dissociated)
@@ -380,6 +384,7 @@
       return finish(H, s, at);
     }
     if (s.rhythm === 'atrial' && s.focus) p.sources.push([s.focus[0], 0]); else for (const x of sinusSources(H)) p.sources.push(x);
+    if (s.pace) for (const x of s.pace) p.sources.push(x);   // device pacing: fuses with intrinsic conduction (earliest arrival wins)
     const at = solve(H, p);
     return finish(H, s, at);
   }
@@ -420,6 +425,6 @@
   // re-run only the forward model (new orientation) on an existing activation / recovery
   function reforward(H, r, s) { return forwardECG(H, r.at, r.rt, { T: r.T, dt: 1, gain: (s && s.gain) || H.gain || 1, tauR: s && s.tauR }); }
 
-  const api = { setOrientation, reforward, orientMat, rotMat, create, solve, simulate, forwardECG, recovery, gradients, defaults, erWeights, ER_SEGS, LEADS, CL, K };
+  const api = { baseParams, sinusSources, setOrientation, reforward, orientMat, rotMat, create, solve, simulate, forwardECG, recovery, gradients, defaults, erWeights, ER_SEGS, LEADS, CL, K };
   if (typeof module !== 'undefined') module.exports = api; else root.HeartEngine = api;
 })(this);
