@@ -240,6 +240,15 @@ const RAMP_REP = ROYGBIV;                    // short (red) -> long (violet) rec
 const RAMP_CV = ROYGBIV;                     // slow (red) -> fast (violet)
 function ramp(R, f, band) { f = Math.max(0, Math.min(1, f)) * (R.length - 1); const k = Math.min(R.length - 2, Math.floor(f)), u = f - k, a = R[k], b = R[k + 1], m = band || 1;
   return [(a[0] + (b[0] - a[0]) * u) * m, (a[1] + (b[1] - a[1]) * u) * m, (a[2] + (b[2] - a[2]) * u) * m]; }
+const REP_A_TOP = 0.36, REP_V_BOT = 0.5;   // ROYGBIV positions: atria up to yellow, ventricles from green
+// recovery-time range of each chamber for the current simulation (5th-95th percentile, so stray nodes don't stretch it)
+function repRanges() {
+  const sim = S.sim; if (sim._rep) return sim._rep;
+  const A = S.H.A, N = S.H.N, atA = sim.atAtr, a = [], v = [];
+  for (let i = 0; i < N; i++) { if (A.typ[i] >= 4) { const r = atA && isFinite(atA[i]) ? atA[i] + 150 : sim.rt[i]; if (isFinite(r)) a.push(r); } else if (isFinite(sim.rt[i])) v.push(sim.rt[i]); }
+  const pc = (x, q) => { if (!x.length) return 0; x.sort((m, n) => m - n); return x[Math.min(x.length - 1, Math.floor(q * x.length))]; };
+  return (sim._rep = { a0: pc(a, 0.05), a1: Math.max(pc(a, 0.05) + 10, pc(a, 0.95)), v0: pc(v, 0.05), v1: Math.max(pc(v, 0.05) + 10, pc(v, 0.95)) });
+}
 function stateColor(tau, at, rt, atrial, out, o) {
   if (!isFinite(at)) { out[o] = 0.33; out[o+1] = 0.33; out[o+2] = 0.36; return; }
   const base = atrial ? REST_A : REST;
@@ -253,7 +262,10 @@ function stateColor(tau, at, rt, atrial, out, o) {
     out[o] = c[0] * shown + base[0] * (1 - shown); out[o+1] = c[1] * shown + base[1] * (1 - shown); out[o+2] = c[2] * shown + base[2] * (1 - shown); return;
   }
   if (S.mode === 'rep') {
-    const lo = S.sim.vmin + 200, hi = S.sim.rmax; let f = (rt - lo) / Math.max(1, hi - lo); f = Math.max(0, Math.min(1, f));
+    // atria and ventricles recover far apart in time, so each gets its own range and its own part of the rainbow:
+    // atria red -> yellow, ventricles green -> violet (a gap between, so the two never read as one event)
+    const Rg = repRanges(), [r0, r1, f0, f1] = atrial ? [Rg.a0, Rg.a1, 0, REP_A_TOP] : [Rg.v0, Rg.v1, REP_V_BOT, 1];
+    let f = f0 + (f1 - f0) * Math.max(0, Math.min(1, (rt - r0) / Math.max(1, r1 - r0)));
     const c = ramp(RAMP_REP, f); const shown = tau >= rt ? 1 : 0.35;
     out[o] = c[0] * shown + base[0] * (1 - shown); out[o+1] = c[1] * shown + base[1] * (1 - shown); out[o+2] = c[2] * shown + base[2] * (1 - shown); return;
   }
@@ -1786,7 +1798,9 @@ function updateLegend() {
     if (S.mode === 'act') col = ramp(RAMP_ACT, f); else if (S.mode === 'rep') col = ramp(RAMP_REP, f); else col = ramp(RAMP_CV, f);
     x.fillStyle = `rgb(${col.map(v => Math.round(v * 255)).join(',')})`; x.fillRect(0, y, c.width, 1); }
   if (S.mode === 'act') { const a = Math.round(sim.vmax - sim.vmin); set(a + ' ms', Math.round(a / 2) + '', '0'); }
-  else if (S.mode === 'rep') { const lo = Math.round(sim.vmin + 200 - sim.vmin), hi = Math.round(sim.rmax - sim.vmin); set(hi + ' ms', Math.round((lo + hi) / 2) + '', lo + ' ms'); }
+  else if (S.mode === 'rep') { const Rg = repRanges(), r = Math.round, sw = f => `rgb(${ramp(RAMP_REP, f).map(v => r(v * 255)).join(',')})`;
+    set(r(Rg.v1) + ' ms', r(Rg.v0) + '', r(Rg.a0) + ' ms');   // ms from P onset; ventricles above the gap, atria below
+    $('#lg-key').innerHTML = `<span><i style="background:${sw(0.85)}"></i>Ventricles ${r(Rg.v0)}–${r(Rg.v1)}</span><span><i style="background:${sw(0.15)}"></i>Atria ${r(Rg.a0)}–${r(Rg.a1)}</span>`; }
   else if (S.cond && S.cond.origin) { $('.lv', box).hidden = true; c.style.display = 'none';
     $('#lg-key').innerHTML = [['o-int', 'Intrinsic'], ['o-rv', 'RV'], ['o-lv', 'LV']].filter((_, k) => S.cond.share[k] > 0).map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join('') + '<span><i style="background:#fff7e0"></i>Fusion</span>'; return; }
   else { const inv = f => (0.15 * Math.pow(2.5 / 0.15, f)).toFixed(1); set(inv(1) + ' m/s', inv(0.5), inv(0) + ' m/s'); }
@@ -1973,7 +1987,7 @@ const VM = window.VCGMath, D2R = Math.PI / 180;
 const cvFr = a => [Math.cos(a * D2R), Math.sin(a * D2R), 0], cvPr = a => [Math.cos(a * D2R), 0, Math.sin(a * D2R)];
 const CV_U = { I: cvFr(0), II: cvFr(60), III: cvFr(120), aVR: cvFr(-150), aVL: cvFr(-30), aVF: cvFr(90), V1: cvPr(120), V2: cvPr(90), V3: cvPr(75), V4: cvPr(60), V5: cvPr(30), V6: cvPr(0) };
 const CV_PAIRS = [['I', 'aVF'], ['II', 'aVL'], ['III', 'aVR'], ['V1', 'V5'], ['V2', 'V6'], null, ['aVF', 'V1'], ['aVF', 'V2'], ['aVF', 'V3'], ['aVF', 'V4'], ['aVF', 'V5'], ['aVF', 'V6'], null, ['V2', 'I'], ['V2', 'II'], ['V2', 'III'], ['V2', 'aVR'], ['V2', 'aVL'], ['V2', 'aVF']];
-S.cv = { open: false, sel: ['frank'], win: { P: false, QRS: true, T: true }, inHeart: true, data: null };
+S.cv = { open: false, sel: ['I|aVF'], win: { P: false, QRS: true, T: true }, inHeart: true, data: null };
 // both beats sampled every 2 ms from before P to after T, baseline (PR segment) removed
 function cvBuild() {
   const sim = S.sim; if (!sim) { S.cv.data = null; return; }
@@ -2017,7 +2031,7 @@ function cvIndex() { const D = S.cv.data; if (!D || !isFinite(S.tv)) return -1; 
 const CV_PLANES = { F: ['Frontal', p => [p[0], p[1]]], H: ['Horizontal', p => [p[0], -p[2]]], S: ['Sagittal', p => [p[2], p[1]]] };
 function cvPanels() {
   const box = $('#cv-plots'), items = cvItems(), n = items.reduce((a, it) => a + (it.pair ? 1 : 3), 0);
-  if (!items.length) { box.className = 'none'; box.innerHTML = '<p class="cv-empty">No curves selected. Pick one above.</p>'; cvDraw(); return; }
+  if (!items.length) { box.className = 'none'; box.innerHTML = '<p class="cv-empty">No curves selected.</p>'; cvDraw(); return; }
   box.className = n === 1 ? 'one' : items.length === 1 && !items[0].pair ? '' : 'multi';
   box.innerHTML = items.map((it, i) => it.pair ? `<figure><canvas data-k="P" data-i="${i}"></canvas><figcaption>${it.name}</figcaption></figure>`
     : ['F', 'H', 'S'].map(k => `<figure><canvas data-k="${k}" data-i="${i}"></canvas><figcaption>${items.length > 1 ? "Frank's " + CV_PLANES[k][0].toLowerCase() : CV_PLANES[k][0]}</figcaption></figure>`).join('')).join('');
@@ -2050,12 +2064,16 @@ function cvDraw() {
     const proj = !it.pair ? CV_PLANES[k][1] : (() => { const ua = CV_U[it.pair[0]], ub = CV_U[it.pair[1]]; return p => [p[0] * ua[0] + p[1] * ua[1] + p[2] * ua[2], -(p[0] * ub[0] + p[1] * ub[1] + p[2] * ub[2])]; })();
     const sc = Math.min(W, H) * 0.44 / D.mx, cx = W / 2, cy = H / 2;
     x.strokeStyle = (LT ? 'rgba(1,93,103,.1)' : 'rgba(255,255,255,.08)'); x.beginPath(); x.moveTo(0, cy); x.lineTo(W, cy); x.moveTo(cx, 0); x.lineTo(cx, H); x.stroke();
-    const line = (P, col, lw) => { x.strokeStyle = col; x.lineWidth = lw; x.lineJoin = 'round'; let on = false; x.beginPath();
-      P.forEach((p, i) => { const s = D.seg[i]; if (!s || !S.cv.win[s]) { on = false; return; } const [u, v] = proj(p), X = cx + u * sc, Y = cy + v * sc; on ? x.lineTo(X, Y) : x.moveTo(X, Y); on = true; }); x.stroke(); };
-    if (it.pr) line(it.pr, (LT ? 'rgba(0,172,177,.85)' : 'rgba(0,190,195,.9)'), 2.2);
-    if (it.pm) line(it.pm, (LT ? '#015d67' : '#87e4db'), 1.3);
+    // from the J point on (ST segment and T wave) the curve turns amber
+    const line = (P, col, colJ, lw) => { x.lineWidth = lw; x.lineJoin = 'round'; let last = null, cc = null;
+      P.forEach((p, i) => { const s = D.seg[i]; if (!s || !S.cv.win[s]) { if (cc) x.stroke(); last = null; cc = null; return; }
+        const [u, v] = proj(p), X = cx + u * sc, Y = cy + v * sc, c = s === 'T' ? colJ : col;
+        if (c !== cc) { if (cc) x.stroke(); x.strokeStyle = c; x.beginPath(); last ? x.moveTo(last[0], last[1]) : x.moveTo(X, Y); cc = c; }
+        x.lineTo(X, Y); last = [X, Y]; }); if (cc) x.stroke(); };
+    if (it.pr) line(it.pr, (LT ? 'rgba(0,172,177,.85)' : 'rgba(0,190,195,.9)'), CV_J.css, 2.2);
+    if (it.pm) line(it.pm, (LT ? '#015d67' : '#87e4db'), CV_J.cssM, 1.3);
     // time marks every 10 ms along the model loop (the beat runs from one mark to the next)
-    x.fillStyle = it.pr ? (LT ? 'rgba(0,140,145,.9)' : 'rgba(202,240,193,.9)') : (LT ? 'rgba(1,93,103,.85)' : 'rgba(135,228,219,.85)'); (it.pr || it.pm).forEach((p, i) => { const s = D.seg[i]; if (!s || !S.cv.win[s] || D.ks[i] % 10) return; const [u, v] = proj(p); x.beginPath(); x.arc(cx + u * sc, cy + v * sc, D.ks[i] % 50 ? 1 : 1.8, 0, 7); x.fill(); });
+    const dotC = it.pr ? (LT ? 'rgba(0,140,145,.9)' : 'rgba(202,240,193,.9)') : (LT ? 'rgba(1,93,103,.85)' : 'rgba(135,228,219,.85)'); (it.pr || it.pm).forEach((p, i) => { const s = D.seg[i]; if (!s || !S.cv.win[s] || D.ks[i] % 10) return; x.fillStyle = s === 'T' ? CV_J.css : dotC; const [u, v] = proj(p); x.beginPath(); x.arc(cx + u * sc, cy + v * sc, D.ks[i] % 50 ? 1 : 1.8, 0, 7); x.fill(); });
     if (cur >= 0 && D.seg[cur] && S.cv.win[D.seg[cur]]) for (const [P, col] of [[it.pr, (LT ? '#00acb1' : '#caf0c1')], [it.pm, (LT ? '#015d67' : '#e5fbf8')]]) { if (!P) continue; const [u, v] = proj(P[cur]);
       x.strokeStyle = col; x.lineWidth = 1; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + u * sc, cy + v * sc); x.stroke(); x.fillStyle = col; x.beginPath(); x.arc(cx + u * sc, cy + v * sc, 2.6, 0, 7); x.fill(); }
   });
@@ -2066,6 +2084,8 @@ function cvToWorld(p) { const C = S.H.Cv, s = 58 / S.cv.data.mx; return [C[0] + 
 // unrolled Valdés curve, and the grid box
 const CV_COL = LT ? { a: [0.278, 0.529, 0.557], b: [0.278, 0.529, 0.557], t: [0.004, 0.365, 0.404], aCss: 'rgba(71,135,142,.17)', bCss: 'rgba(71,135,142,.17)', aTx: '#47878e', bTx: '#47878e', grid: [0.004, 0.365, 0.404, 0.16] }
   : { a: [0.79, 0.94, 0.757], b: [0.79, 0.94, 0.757], t: [0.94, 1, 0.97], aCss: 'rgba(202,240,193,.17)', bCss: 'rgba(202,240,193,.17)', aTx: '#caf0c1', bTx: '#caf0c1', grid: [0.6, 0.74, 0.76, 0.2] };   // one highlight colour (Pistachio / G72) for the selected leads, unused by the loops
+// ST-T (J point onward) on the curves: amber, apart from the teal of the QRS
+const CV_J = LT ? { rgb: [0.8, 0.5, 0.1], css: 'rgba(204,128,26,.9)', cssM: '#a8650f' } : { rgb: [0.95, 0.66, 0.28], css: 'rgba(242,168,72,.9)', cssM: '#f6c27a' };
 // which leads the selected curves are built from: lead -> 'a' | 'b' (a single pair) or 'ab' (several); Frank's uses none
 function cvHiLeads() {
   const D = S.cv.data; if (!S.cv.open || !D || !D.items) return {};
@@ -2149,13 +2169,16 @@ function cvHeartGeom() {
   cvPairFrame();
   if (D && D.items) {
     const C = G.pf ? G.pf.O : S.H.Cv, many = D.items.length > 1, r = many ? 0.3 : 0.45, fa = many ? 0.1 : 0.3;
-    for (const it of D.items) { const pts = it.pr || it.pm, col = it.pr ? PAL.teal : PAL.gold; if (!pts) continue;
-      let run = [], rk = [];
+    for (const it of D.items) { const pts = it.pr || it.pm, col0 = it.pr ? PAL.teal : PAL.gold; if (!pts) continue;
+      let run = [], rk = [], col = col0;
       const flush = () => { if (run.length > 1) { tubeTris(run, rk, r, col, T);
         for (let q = 0; q < run.length - 1; q++) { const a = run[q], b = run[q + 1], nn = norm(cross(sub(a, C), sub(b, C)));
           for (const w of [C, a, b]) { F.p.push(...w); F.n.push(...nn); F.c.push(...col); F.k.push(rk[q + 1], fa); } } }
         run = []; rk = []; };
-      pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; } run.push(cvW(p, it)); rk.push(i); }); flush(); }
+      pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; }
+        const c = sg === 'T' ? CV_J.rgb : col0;
+        if (c !== col && run.length) { const lp = run[run.length - 1], lk = rk[rk.length - 1]; flush(); run = [lp]; rk = [lk]; }   // J point: new colour, same line
+        col = c; run.push(cvW(p, it)); rk.push(i); }); flush(); }
   }
   ribUpload(G.rib.tube, T); ribUpload(G.rib.fan, F); cvCage();
 }
@@ -2179,7 +2202,7 @@ function cvHeartFrame() {
   ribUpload(G.rib.arrow, A); G.rib.cur = i < 0 ? 1e9 : i;
 }
 function bindCurves() {
-  $('#cv-sel').innerHTML = `<button data-s="frank" class="on">Frank's</button><button data-s="g:aVF">aVF group</button><button data-s="g:V2">V2 group</button><span class="br"></span>` + CV_PAIRS.map(p => p ? `<button data-s="${p[0]}|${p[1]}">${p[0]}×${p[1]}</button>` : '<span class="br"></span>').join('');
+  $('#cv-sel').innerHTML = `<button data-s="frank">Frank's</button><button data-s="g:aVF">aVF group</button><button data-s="g:V2">V2 group</button><span class="br"></span>` + CV_PAIRS.map(p => p ? `<button data-s="${p[0]}|${p[1]}"${S.cv.sel.includes(p[0] + '|' + p[1]) ? ' class="on"' : ''}>${p[0]}×${p[1]}</button>` : '<span class="br"></span>').join('');
   // every button toggles on its own, so any mix (or none) can be shown together
   $('#cv-sel').onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.s, cur = S.cv.sel;
     S.cv.sel = cur.includes(v) ? cur.filter(x => x !== v) : cur.concat(v);
