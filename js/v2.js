@@ -470,7 +470,7 @@ function draw() {
     if (G.flr && G.flr.n) { attr(progPts, 'p', G.flr.p, 3); attr(progPts, 'c', G.flr.c, 3); attr(progPts, 's', G.flr.s, 1); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.POINTS, 0, G.flr.n); gl.enable(gl.DEPTH_TEST); }
     if (G.pvr && G.pvr.n) { attr(progPts, 'p', G.pvr.p, 3); attr(progPts, 'c', G.pvr.c, 3); attr(progPts, 's', G.pvr.s, 1); gl.drawArrays(gl.POINTS, 0, G.pvr.n); }
   }
-  if (S.showTorso !== false && G.tor) {
+  if (S.showTorso && G.tor) {   // torso off until asked for
     gl.useProgram(progTor);
     gl.uniformMatrix4fv(gl.getUniformLocation(progTor, 'mvp'), false, C.MVP); gl.uniformMatrix4fv(gl.getUniformLocation(progTor, 'mv'), false, C.V);
     attr(progTor, 'p', G.tor.p, 3); attr(progTor, 'n', G.tor.n, 3); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.tor.i);
