@@ -2251,6 +2251,7 @@ async function boot() {
     else { let keep = false; try { keep = sessionStorage.getItem('conductionsim-keep') === '1'; sessionStorage.removeItem('conductionsim-keep'); } catch (e) {}
       if (!(keep && await restoreShared())) { $('#sel-demo').value = 'normal'; loadDemo('normal'); const o = window.EKGShare && EKGShare.read(); S.srcT = o ? o.t : 0; } }
     syncPlay(); syncPick(); setStatus('');
+    setModule('waves');   // opens on Waves > Activation
     $('#loading').remove();
     requestAnimationFrame(t => { lastT = t; frame(t); });
   } catch (err) { console.error(err); setStatus('Failed to start: ' + err.message, true); const l = $('#loading'); if (l) l.textContent = 'The simulator could not start: ' + err.message + '. It needs a browser with WebGL (current Chrome, Edge, Firefox or Safari).'; }
