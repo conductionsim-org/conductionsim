@@ -205,7 +205,14 @@ function buildTorso() {
     G.tor = { p: buf(Pt), n: buf(dec(T.nm, Float32Array)), i: buf(I, gl.ELEMENT_ARRAY_BUFFER), n_i: I.length }; }
   // electrodes: small pale discs a few mm proud of the skin, each with its name
   const names = ['RA', 'LA', 'LL', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'], ep = [], ec = [], es = [];
-  G.elecPos = names.map(k => { const e = el[k]; const o = norm([e[0] - Xm, 0, e[2] - zc]); return [e[0] + o[0] * 3, e[1], e[2] + o[2] * 3]; });   // where the EKG is computed from
+  const outw = names.map(k => { const e = el[k]; return norm([e[0] - Xm, 0, e[2] - zc]); });
+  G.elecPos = names.map((k, n) => { const e = el[k], o = outw[n]; return [e[0] + o[0] * 3, e[1], e[2] + o[2] * 3]; });   // where the EKG is computed from
+  // each electrode a small flat disc lying on the skin (facing outward)
+  { const T = [], R0 = 2.6, ns = 24;
+    G.elecPos.forEach((c, n) => { const o = outw[n], t1 = norm(cross(o, [0, 1, 0])), t2 = cross(o, t1);
+      for (let q = 0; q < ns; q++) { const a = q / ns * 2 * Math.PI, b2 = (q + 1) / ns * 2 * Math.PI, pt = an => [0, 1, 2].map(i => c[i] + R0 * (Math.cos(an) * t1[i] + Math.sin(an) * t2[i]));
+        T.push(...c, ...pt(a), ...pt(b2)); } });
+    G.elecDisc = { b: buf(new Float32Array(T)), n: T.length / 3 }; }
   G.elecPos.forEach(p => { ep.push(...p); ec.push((LT ? 0.004 : 0.87), (LT ? 0.365 : 0.96), (LT ? 0.404 : 0.95)); es.push(3.6); });
   G.elec = { p: buf(new Float32Array(ep)), c: buf(new Float32Array(ec)), s: buf(new Float32Array(es)), n: names.length };
   const box = $('#labels'); G.elecEls = names.map(t => { const d = document.createElement('div'); d.className = 'lab elab'; d.textContent = t; box.appendChild(d); return d; });
@@ -463,11 +470,10 @@ function draw() {
     { const l = gl.getAttribLocation(progTor, 'n'); if (l >= 0) gl.disableVertexAttribArray(l); }
   }
   const showE = !!S.showElec && G.elec;   // electrodes are off until asked for
-  if (showE) {
-    gl.useProgram(progPts);
-    gl.uniformMatrix4fv(gl.getUniformLocation(progPts, 'mvp'), false, C.MVP);
-    gl.uniform1f(gl.getUniformLocation(progPts, 'scale'), C.h * C.dpr * 0.8 / 0.62); gl.uniform1f(gl.getUniformLocation(progPts, 'round'), 1);
-    attr(progPts, 'p', G.elec.p, 3); attr(progPts, 'c', G.elec.c, 3); attr(progPts, 's', G.elec.s, 1); gl.drawArrays(gl.POINTS, 0, G.elec.n);
+  if (showE && G.elecDisc) {   // flat discs on the skin
+    gl.useProgram(progLine); gl.uniformMatrix4fv(gl.getUniformLocation(progLine, 'mvp'), false, C.MVP);
+    gl.uniform4fv(gl.getUniformLocation(progLine, 'col'), LT ? [0.004, 0.365, 0.404, 1] : [0.87, 0.96, 0.95, 1]);
+    attr(progLine, 'p', G.elecDisc.b, 3); gl.drawArrays(gl.TRIANGLES, 0, G.elecDisc.n);
   }
   if (G.elecEls) G.elecPos.forEach((p, k) => { const el = G.elecEls[k]; if (!showE) { el.style.display = 'none'; return; }
     const m = C.MVP; const x = m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], y = m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], w = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
