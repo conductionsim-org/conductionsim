@@ -211,3 +211,19 @@ a{color:#1f6c75}
   body.sheet-wv #ekg-card{bottom:calc(var(--sh,0px) + 8px)}
   body.sheet-wv #ekg-pick{bottom:calc(var(--sh,0px) + var(--ch,170px) + 18px)}
 }
+
+/* phones, Curves open: a compact sheet so the heart keeps most of the screen. The curve choices scroll sideways in one
+   row (faded at the right edge to show there is more), and the plots are smaller */
+@media (max-width:820px){
+  #curves{padding:10px 12px calc(8px + env(safe-area-inset-bottom));max-height:42vh}
+  #curves .lab-h{margin-bottom:6px}
+  #cv-sel{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:6px;padding-right:24px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+  #cv-sel::-webkit-scrollbar{display:none}
+  #cv-sel .br{display:none}
+  #cv-sel button{flex:none}
+  #curves .cvrow{margin-bottom:4px}
+  #cv-time{height:30px;margin-bottom:4px}
+  #cv-plots figure{flex:0 0 92px;width:92px;height:92px}
+}
+/* phones, Curves or Lead Lab open: the rhythm bar and 12-lead strip (which would sit behind the sheet) are tucked away */
+@media (max-width:820px){body.sheet:not(.sheet-wv) #ekg-pick,body.sheet:not(.sheet-wv) #ekg-card:not(.big){visibility:hidden}}
