@@ -65,7 +65,7 @@ function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 function norm(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
 
 // ---------------------------------------------------------------- WebGL
-let gl, cv3, progMesh, progPts, progTor, progBg, progRib, G = {};
+let gl, cv3, progMesh, progPts, progTor, progBg, progRib, progLine, G = {};
 const VS_MESH = `attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute float g;uniform mat4 mvp;uniform mat4 mv;varying vec3 vn;varying vec3 vc;varying vec3 wp;varying vec3 vv;varying float vg;
 void main(){gl_Position=mvp*vec4(p,1.);vn=(mv*vec4(n,0.)).xyz;vc=c;wp=p;vv=-(mv*vec4(p,1.)).xyz;vg=g;}`;
 // studio look: key light from upper left-front, soft rim; myocardium glossy and nearly opaque, vessels clear glass
@@ -98,6 +98,9 @@ varying vec3 vn;varying vec3 vc;varying float va;
 void main(){gl_Position=mvp*vec4(p,1.);vn=(mv*vec4(n,0.)).xyz;vc=c;float on=kf.x<=cur+.5?1.:0.;va=kf.y>0.?on*kf.y:mix(.22,1.,on);}`;
 const FS_RIB = `precision mediump float;varying vec3 vn;varying vec3 vc;varying float va;
 void main(){if(va<.01)discard;vec3 N=normalize(vn);float l=.42+.58*abs(N.z)+.25*pow(abs(N.z),24.);gl_FragColor=vec4(min(vc*l,1.),va);}`;
+// plain coloured lines (the grid box behind the heart in Curves)
+const VS_LINE = `attribute vec3 p;uniform mat4 mvp;void main(){gl_Position=mvp*vec4(p,1.);}`;
+const FS_LINE = `precision mediump float;uniform vec4 col;void main(){gl_FragColor=col;}`;
 const VS_PTS = `attribute vec3 p;attribute vec3 c;attribute float s;uniform mat4 mvp;uniform float scale;varying vec3 vc;
 void main(){gl_Position=mvp*vec4(p,1.);gl_PointSize=max(1.5,s*scale/gl_Position.w);vc=c;}`;
 const FS_PTS = `precision mediump float;varying vec3 vc;uniform float round;void main(){vec2 q=gl_PointCoord-.5; float r=dot(q,q); if(round>.5 && r>.25) discard; float sh=round>.5? (1.-r*1.6):1.; gl_FragColor=vec4(vc*sh,1.);}`;
@@ -118,7 +121,7 @@ function initGL() {
   gl = cv3.getContext('webgl', { antialias: true, alpha: false, premultipliedAlpha: false });
   if (!gl) { $('#view-msg').textContent = 'WebGL is not available in this browser.'; return; }
   gl.getExtension('OES_element_index_uint');
-  progMesh = mkProg(VS_MESH, FS_MESH); progPts = mkProg(VS_PTS, FS_PTS); progTor = mkProg(VS_TOR, FS_TOR); progRib = mkProg(VS_RIB, FS_RIB); progBg = mkProg(VS_BG, FS_BG);
+  progMesh = mkProg(VS_MESH, FS_MESH); progPts = mkProg(VS_PTS, FS_PTS); progTor = mkProg(VS_TOR, FS_TOR); progRib = mkProg(VS_RIB, FS_RIB); progLine = mkProg(VS_LINE, FS_LINE); progBg = mkProg(VS_BG, FS_BG);
   G.bg = buf(new Float32Array([-1, -1, 3, -1, -1, 3]));
   const A = S.H.A, K = HE.K;
   const nv = A.sv.length / 3;
@@ -213,7 +216,10 @@ function cameraMats() {
   const c = G.cam, t = c.target;
   const eye = [t[0] + c.dist * Math.sin(c.yaw) * Math.cos(c.pitch), t[1] + c.dist * Math.sin(c.pitch), t[2] + c.dist * Math.cos(c.yaw) * Math.cos(c.pitch)];
   // tall, narrow screens: step back so the whole heart fits the width, and lift it above the 12-lead card
-  const asp = w / h, fit = asp < 0.9 ? Math.min(2, 0.76 / asp) : 1, lift = asp < 0.9 ? 0.1 : 0;
+  let asp = w / h, fit = asp < 0.9 ? Math.min(2, 0.76 / asp) : 1, lift = asp < 0.9 ? 0.1 : 0;
+  // phone with a module sheet open: centre the heart in the space above the sheet, a little smaller
+  if (w <= 820) { const sh = document.querySelector('#curves:not([hidden]),#lab:not([hidden]),#waves:not([hidden])'); const sH = sh ? sh.offsetHeight : 0;
+    if (sH > 40) { const free = Math.max(0.3, (h - sH) / h); lift = sH / h + 0.04; fit *= Math.min(1.8, 0.95 / free * 0.62 + 0.4); } }
   if (fit !== 1) for (let k = 0; k < 3; k++) eye[k] = t[k] + (eye[k] - t[k]) * fit;
   const V = M4.look(eye, t, [0, 1, 0]), P = M4.persp(0.62, w / h, 5, 4000);
   if (lift) P[9] -= lift;
@@ -384,6 +390,14 @@ function draw() {
   }
   if (G.lead.n && !S.showCS) { attr(progPts, 'p', G.lead.p, 3); attr(progPts, 'c', G.lead.c, 3); attr(progPts, 's', G.lead.s, 1); gl.drawArrays(gl.POINTS, 0, G.lead.n); }
   if (G.mark.n) { attr(progPts, 'p', G.mark.p, 3); attr(progPts, 'c', G.mark.c, 3); attr(progPts, 's', G.mark.s, 1); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.POINTS, 0, G.mark.n); gl.enable(gl.DEPTH_TEST); }
+  if (S.cv.open && S.cv.inHeart && G.cage) {   // grid box behind the heart (Curves)
+    const K = G.cage; gl.useProgram(progLine); gl.uniformMatrix4fv(gl.getUniformLocation(progLine, 'mvp'), false, C.MVP);
+    gl.uniform4fv(gl.getUniformLocation(progLine, 'col'), CV_COL.grid); attr(progLine, 'p', K.b, 3);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    const rel = sub(C.eye, K.C);
+    for (const f of K.faces) { const d = dot(K.E[f.k], rel); if (f.sg === (d > 0 ? -1 : 1)) gl.drawArrays(gl.LINES, f.start, f.count); }
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
   // heart surface
   gl.useProgram(progMesh);
   gl.uniformMatrix4fv(gl.getUniformLocation(progMesh, 'mvp'), false, C.MVP);
@@ -408,13 +422,13 @@ function draw() {
     gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.POINTS, 0, S.showPurk ? G.cs.n : G.csMainN || G.cs.n); gl.enable(gl.DEPTH_TEST);
     if (G.lead.n) { attr(progPts, 'p', G.lead.p, 3); attr(progPts, 'c', G.lead.c, 3); attr(progPts, 's', G.lead.s, 1); gl.drawArrays(gl.POINTS, 0, G.lead.n); }
   }
-  if (S.cv.open && S.cv.inHeart && G.rib && G.rib.tube.cnt) {   // orthogonal curves and the heart vector, inside the ventricles
+  if (S.cv.open && S.cv.inHeart && G.rib && (G.rib.tube.cnt || G.rib.axes.cnt)) {   // orthogonal curves and the heart vector, inside the ventricles
     gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(progRib);
     gl.uniformMatrix4fv(gl.getUniformLocation(progRib, 'mvp'), false, C.MVP); gl.uniformMatrix4fv(gl.getUniformLocation(progRib, 'mv'), false, C.V);
     gl.uniform1f(gl.getUniformLocation(progRib, 'cur'), G.rib.cur == null ? 1e9 : G.rib.cur);
     const drawR = o => { if (!o.cnt) return; attr(progRib, 'p', o.p, 3); attr(progRib, 'n', o.n, 3); attr(progRib, 'c', o.c, 3); attr(progRib, 'kf', o.k, 2); gl.drawArrays(gl.TRIANGLES, 0, o.cnt); };
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    drawR(G.rib.tube); drawR(G.rib.arrow);
+    drawR(G.rib.axes); drawR(G.rib.tube); drawR(G.rib.time); drawR(G.rib.arrow);
     gl.depthMask(false); drawR(G.rib.fan); gl.depthMask(true); gl.disable(gl.BLEND);
     for (const nm of ['n', 'c', 'kf']) { const l = gl.getAttribLocation(progRib, nm); if (l >= 0) gl.disableVertexAttribArray(l); }
   }
@@ -447,6 +461,9 @@ function draw() {
     const m = C.MVP; const x = m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], y = m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], w = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
     const X = (x / w * 0.5 + 0.5) * C.w, Y = (-y / w * 0.5 + 0.5) * C.h; if (w <= 0 || X < -40 || X > C.w + 40 || Y < -40 || Y > C.h + 40) { el.style.display = 'none'; return; }
     el.style.display = 'block'; el.style.left = X + 'px'; el.style.top = Y + 'px'; });
+  if (G.axEls) G.axLab.forEach(([p], k) => { const el = G.axEls[k]; if (!el) return; if (!(S.cv.open && S.cv.inHeart)) { el.style.display = 'none'; return; }
+    const m = C.MVP; const x = m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], y = m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], w = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
+    if (w <= 0) { el.style.display = 'none'; return; } el.style.display = 'block'; el.style.left = ((x / w * 0.5 + 0.5) * C.w) + 'px'; el.style.top = ((-y / w * 0.5 + 0.5) * C.h) + 'px'; });
   // labels
   const show = S.labels && S.showCS;
   const flOn = !!(S.timeline && S.timeline.flutter && S.flMap);
@@ -1476,6 +1493,7 @@ function drawStrip() {
   x.fillStyle = (LT ? '#47878e' : '#99bdc1'); x.font = '11px system-ui'; x.fillText('II', 6, 12);
 }
 function drawCompare() {
+  const HI = cvHiLeads();
   const cnv = $('#cmp'); const W = cnv.clientWidth, Hh = cnv.clientHeight; const dpr = Math.min(2, devicePixelRatio || 1);
   cnv.width = W * dpr; cnv.height = Hh * dpr; const x = cnv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
   x.clearRect(0, 0, W, Hh);
@@ -1496,6 +1514,7 @@ function drawCompare() {
   const ys = ch * 0.42 / mx;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const l = order[r][c]; const ox = c * cw, oy = r * ch + ch / 2;
+    { const h = HI[l]; if (h) { x.fillStyle = h === 'b' ? CV_COL.bCss : CV_COL.aCss; x.fillRect(ox + 1, r * ch + 1, cw - 2, ch - 2); } }
     x.strokeStyle = (LT ? 'rgba(1,93,103,.08)' : 'rgba(135,228,219,.09)'); x.strokeRect(ox + 0.5, r * ch + 0.5, cw - 1, ch - 1);
     x.fillStyle = (LT ? '#47878e' : '#99bdc1'); x.font = (rows === 1 ? '12px' : '10px') + ' system-ui'; x.fillText(l, ox + 5, r * ch + (rows === 1 ? 15 : 11));
     if (false) { const md = m.med[l].sig; x.strokeStyle = 'rgba(200,196,180,.65)'; x.lineWidth = 1.2; x.beginPath(); let first = true; for (let i = 0; i < md.length; i++) { const tt = (i - m.on) / m.fs * 1000 + sim.vmin + (S.fitLag || 0); if (tt < t0 || tt > t1) continue; const px = ox + (tt - t0) / span * cw, py = oy - md[i] * ys; first ? x.moveTo(px, py) : x.lineTo(px, py); first = false; } x.stroke(); }
@@ -1990,9 +2009,8 @@ function cvGeom() {
   const D = S.cv.data; if (!D) return;
   // an uploaded or sample EKG shows its own (recorded) curves; a modeled rhythm, which has no recording, shows the model's
   D.items = cvItems().map(it => Object.assign(it, { pm: D.rec ? null : cvPoints(D.mod, it), pr: D.rec ? cvPoints(D.rec, it) : null }));
-  const k = $('#cv-key'); if (k) k.innerHTML = D.rec ? '<span><i style="background:#00acb1"></i>Your EKG</span>' : (LT ? '<span><i style="background:#015d67"></i>Model</span>' : '<span><i style="background:#87e4db"></i>Model</span>');
   let mx = 0.2; for (const it of D.items) for (const P of [it.pm, it.pr]) if (P) P.forEach((p, i) => { if (D.seg[i] && S.cv.win[D.seg[i]]) mx = Math.max(mx, Math.hypot(p[0], p[1], p[2])); });
-  D.mx = mx; cvHeartGeom(); cvDraw();
+  D.mx = mx; cvHeartGeom(); cvDraw(); drawCompare();
 }
 function cvIndex() { const D = S.cv.data; if (!D || !isFinite(S.tv)) return -1; const k = S.tv - D.v0 - D.lag, i = Math.round((k - D.ks[0]) / 2); return i >= 0 && i < D.ks.length ? i : -1; }
 // panels: Frank in the frontal, horizontal and sagittal planes; each lead pair in its own plane (A across, B up)
@@ -2044,6 +2062,53 @@ function cvDraw() {
 }
 // inside the heart: the loops centred on the ventricles (58 mm for the largest vector) and the moving heart vector(s)
 function cvToWorld(p) { const C = S.H.Cv, s = 58 / S.cv.data.mx; return [C[0] + p[0] * s, C[1] - p[1] * s, C[2] + p[2] * s]; }
+// Curves selection colours: lead A and lead B of a pair (same tints on the 12-lead and on the 3D axes), the time-
+// unrolled Valdés curve, and the grid box
+const CV_COL = LT ? { a: [0.278, 0.529, 0.557], b: [0.278, 0.529, 0.557], t: [0.004, 0.365, 0.404], aCss: 'rgba(71,135,142,.17)', bCss: 'rgba(71,135,142,.17)', aTx: '#47878e', bTx: '#47878e', grid: [0.004, 0.365, 0.404, 0.16] }
+  : { a: [0.79, 0.94, 0.757], b: [0.79, 0.94, 0.757], t: [0.94, 1, 0.97], aCss: 'rgba(202,240,193,.17)', bCss: 'rgba(202,240,193,.17)', aTx: '#caf0c1', bTx: '#caf0c1', grid: [0.6, 0.74, 0.76, 0.2] };   // one highlight colour (Pistachio / G72) for the selected leads, unused by the loops
+// which leads the selected curves are built from: lead -> 'a' | 'b' (a single pair) or 'ab' (several); Frank's uses none
+function cvHiLeads() {
+  const D = S.cv.data; if (!S.cv.open || !D || !D.items) return {};
+  const pairs = D.items.filter(it => it.pair), out = {};
+  if (pairs.length === 1 && D.items.length === 1) { out[pairs[0].pair[0]] = 'a'; out[pairs[0].pair[1]] = 'b'; }
+  else for (const it of pairs) for (const l of it.pair) out[l] = 'ab';
+  return out;
+}
+// grid box around the heart for a single selected curve: a Valdés pair (axes A, B and time) or Frank's (X, Y, Z).
+// All six faces are built once; each frame draws only the three on the far side from the camera, so it stays behind.
+function cvCage() {
+  const D = S.cv.data; G.cage = null; G.axLab = [];
+  const lab = $('#labels'); (G.axEls || []).forEach(e => e.remove()); G.axEls = [];
+  if (G.rib) { ribUpload(G.rib.axes, { p: [], n: [], c: [], k: [] }); ribUpload(G.rib.time, { p: [], n: [], c: [], k: [] }); }
+  if (!D || !D.items || D.items.length !== 1 || !G.rib) return;
+  const it = D.items[0], C = S.H.Cv, w = u => norm([u[0], -u[1], u[2]]);
+  let E, Lx, names, cols;
+  if (it.pair) { const ua = w(CV_U[it.pair[0]]), ub = w(CV_U[it.pair[1]]), n = norm(cross(ua, ub)); E = [ua, ub, n]; Lx = [62, 62, 70]; names = [it.pair[0] + ' +', it.pair[1] + ' +', 't']; cols = [CV_COL.aTx, CV_COL.bTx, null]; }
+  else { E = [[1, 0, 0], [0, -1, 0], [0, 0, 1]]; Lx = [62, 62, 62]; names = ['X +', 'Y +', 'Z +']; cols = [null, null, null]; }
+  const P = [], faces = [], at = (k, s, i, u, j, v) => [0, 1, 2].map(c => C[c] + s * Lx[k] * E[k][c] + u * E[i][c] + v * E[j][c]);
+  for (let k = 0; k < 3; k++) for (const sg of [-1, 1]) {
+    const i = (k + 1) % 3, j = (k + 2) % 3, st0 = P.length / 3, ni = 6, nj = 6;
+    for (let q = -ni; q <= ni; q++) { const u = q / ni * Lx[i]; P.push(...at(k, sg, i, u, j, -Lx[j]), ...at(k, sg, i, u, j, Lx[j])); }
+    for (let q = -nj; q <= nj; q++) { const v = q / nj * Lx[j]; P.push(...at(k, sg, i, -Lx[i], j, v), ...at(k, sg, i, Lx[i], j, v)); }
+    faces.push({ k, sg, start: st0, count: P.length / 3 - st0 });
+  }
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW);
+  G.cage = { b, faces, E, C };
+  // axis labels at the positive ends
+  G.axLab = E.map((e, k) => [[0, 1, 2].map(c => C[c] + e[c] * (Lx[k] + 8)), names[k], cols[k]]);
+  G.axEls = G.axLab.map(([, t, col]) => { const d = document.createElement('div'); d.className = 'lab axlab'; d.textContent = t; if (col) d.style.color = col; lab.appendChild(d); return d; });
+  // axis tubes (lead A, lead B; time axis fainter) and, for a pair, the curve unrolled along time
+  const A = { p: [], n: [], c: [], k: [] }, T = { p: [], n: [], c: [], k: [] };
+  E.forEach((e, k) => { const L = Lx[k], col = it.pair ? (k === 0 ? CV_COL.a : k === 1 ? CV_COL.b : CV_COL.grid.slice(0, 3)) : CV_COL.grid.slice(0, 3);
+    tubeTris([[0, 1, 2].map(c => C[c] - e[c] * L), [0, 1, 2].map(c => C[c] + e[c] * L)], [-1, -1], it.pair && k < 2 ? 0.35 : 0.22, col, A, 6); });
+  const pts = it.pr || it.pm;
+  if (it.pair && pts) { const idx = []; pts.forEach((p, i) => { const sg = D.seg[i]; if (sg && S.cv.win[sg]) idx.push(i); });
+    if (idx.length > 1) { const k0 = D.ks[idx[0]], k1 = D.ks[idx[idx.length - 1]], n = E[2];
+      let run = [], rk = []; const flush = () => { if (run.length > 1) tubeTris(run, rk, 0.4, CV_COL.t, T); run = []; rk = []; };
+      let prev = -2; for (const i of idx) { if (i !== prev + 1) flush(); const q = cvToWorld(pts[i]), tt = -Lx[2] + 2 * Lx[2] * (D.ks[i] - k0) / Math.max(1, k1 - k0); run.push([q[0] + n[0] * tt, q[1] + n[1] * tt, q[2] + n[2] * tt]); rk.push(i); prev = i; }
+      flush(); } }
+  ribUpload(G.rib.axes, A); ribUpload(G.rib.time, T);
+}
 // tube along a polyline (parallel-transported rings), pushed as plain triangles
 function tubeTris(pts, ks, r, col, out, sides) {
   sides = sides || 8; if (pts.length < 2) return;
@@ -2063,7 +2128,7 @@ function ribUpload(o, out) {
 }
 // the loops as tubes, plus the surface the heart vector sweeps (origin to loop), one per curve; built when the curves change
 function cvHeartGeom() {
-  if (!G.rib) G.rib = { tube: {}, fan: {}, arrow: {} };
+  if (!G.rib) G.rib = { tube: {}, fan: {}, arrow: {}, axes: {}, time: {} };
   const D = S.cv.data, T = { p: [], n: [], c: [], k: [] }, F = { p: [], n: [], c: [], k: [] };
   if (D && D.items) {
     const C = S.H.Cv, many = D.items.length > 1, r = many ? 0.3 : 0.45, fa = many ? 0.1 : 0.3;
@@ -2075,7 +2140,7 @@ function cvHeartGeom() {
         run = []; rk = []; };
       pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; } run.push(cvToWorld(p)); rk.push(i); }); flush(); }
   }
-  ribUpload(G.rib.tube, T); ribUpload(G.rib.fan, F);
+  ribUpload(G.rib.tube, T); ribUpload(G.rib.fan, F); cvCage();
 }
 // the heart vector now: a slim shaft and a cone from the centre of the ventricles to each curve's current point
 function cvHeartFrame() {
@@ -2083,12 +2148,12 @@ function cvHeartFrame() {
   if (D && D.items && i >= 0 && D.seg[i] && S.cv.win[D.seg[i]]) {
     const C = S.H.Cv, many = D.items.length > 1;
     for (const it of D.items) { const pts = it.pr || it.pm; if (!pts) continue; const w = cvToWorld(pts[i]), L = Math.hypot(...sub(w, C)); if (L < 1.5) continue;
-      const u = sub(w, C).map(v => v / L), hl = Math.min(L * 0.45, many ? 6 : 9), base = [w[0] - u[0] * hl, w[1] - u[1] * hl, w[2] - u[2] * hl], col = [0.97, 0.96, 0.92];
+      const u = sub(w, C).map(v => v / L), hl = Math.min(L * 0.3, many ? 3.2 : 4.2), base = [w[0] - u[0] * hl, w[1] - u[1] * hl, w[2] - u[2] * hl], col = [0.97, 0.96, 0.92];
       tubeTris([C, base], [-1, -1], many ? 0.22 : 0.32, col, A, 8);
       // cone: rings shrinking from the base to the tip
       const rings = [0, 0.5, 1].map(f => [base[0] + u[0] * hl * f, base[1] + u[1] * hl * f, base[2] + u[2] * hl * f]);
       const out = { p: [], n: [], c: [], k: [] }; tubeTris(rings, [-1, -1, -1], 1, col, out, 10);
-      const rr = (many ? 1.3 : 1.7);
+      const rr = (many ? 0.75 : 0.95);
       for (let q = 0; q < out.p.length; q += 3) { // scale ring radius by distance along the cone
         const vi = q / 3, ringIdx = Math.floor((vi % 60) / 6), along = [0, 1, 0, 0, 1, 1][vi % 6] + Math.floor(vi / 60), f = 1 - along / 2;
         const c0 = rings[along]; out.p[q] = c0[0] + (out.p[q] - c0[0]) * rr * f; out.p[q + 1] = c0[1] + (out.p[q + 1] - c0[1]) * rr * f; out.p[q + 2] = c0[2] + (out.p[q + 2] - c0[2]) * rr * f; }
@@ -2105,7 +2170,7 @@ function bindCurves() {
   $('#cv-win').onclick = e => { const b = e.target.closest('button'); if (!b) return; const w = b.dataset.w; S.cv.win[w] = !S.cv.win[w]; if (!Object.values(S.cv.win).some(Boolean)) S.cv.win[w] = true; b.classList.toggle('on', S.cv.win[w]); cvGeom(); };
   $('#cv-heart').onchange = e => { S.cv.inHeart = e.target.checked; };
 }
-function syncTopr() { $('.topr').classList.toggle('row', !!curModule()); }
+function syncTopr() { $('.topr').classList.toggle('row', !!curModule()); document.body.classList.toggle('sheet', !!curModule()); }
 function curModule() { return S.lab.open ? 'lab' : S.cv.open ? 'curves' : S.wvOpen ? 'waves' : null; }
 // one module at a time: whatever is showing is turned off first (its display undone), then the new one, unless it was the same
 function setModule(k) {
@@ -2122,6 +2187,7 @@ function cvOpen(on) {
   const vis = on => { $('#t-cs').checked = S.showCS = on[0]; $('#t-purk').checked = S.showPurk = on[1]; };
   if (on) { S.cv.vis = [S.showCS !== false, S.showPurk !== false]; vis([false, false]); if (S.mode !== 'wave') setMode('wave'); cvBuild(); cvPanels(); }
   else if (S.cv.vis) { vis(S.cv.vis); S.cv.vis = null; }
+  if (!on) drawCompare();
 }
 
 // ---------------------------------------------------------------- boot
