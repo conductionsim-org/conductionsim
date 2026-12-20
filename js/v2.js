@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s);
 // theme follows the device: light or dark. Colours drawn in code are chosen once at start (LT ? light : dark);
 // if the device switches while the page is open, it reloads (the last rhythm is restored) so everything repaints
 const MQ_LIGHT = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null, LT = !!(MQ_LIGHT && MQ_LIGHT.matches);
-if (MQ_LIGHT) { const re = () => location.reload(); MQ_LIGHT.addEventListener ? MQ_LIGHT.addEventListener('change', re) : MQ_LIGHT.addListener && MQ_LIGHT.addListener(re); }
+if (MQ_LIGHT) { const re = () => { try { sessionStorage.setItem('conductionsim-keep', '1'); } catch (e) {} location.reload(); }; MQ_LIGHT.addEventListener ? MQ_LIGHT.addEventListener('change', re) : MQ_LIGHT.addListener && MQ_LIGHT.addListener(re); }
 const HE = window.HeartEngine, DG = window.ECGDigitizer, IP = window.ECGInterpret;
 const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
 const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null, t: 0, playing: true, speed: 0.12, mode: 'wave',
@@ -2247,7 +2247,9 @@ async function boot() {
     initGL(); bindUI();
     const q = new URLSearchParams(location.search).get('sample');
     if (q && /^[a-z0-9-]+$/.test(q)) { loadDemo('normal'); const o = $('#sel-demo').querySelector(`option[value="sample:${q}"]`); if (o) { $('#sel-demo').value = o.value; loadSample(q, o.textContent.replace(/^Sample ECG — /, '')); } }
-    else if (!(await restoreShared())) { $('#sel-demo').value = 'normal'; loadDemo('normal'); }
+    // the page opens on Normal sinus rhythm; only a reload for a light/dark switch keeps the EKG that was open
+    else { let keep = false; try { keep = sessionStorage.getItem('conductionsim-keep') === '1'; sessionStorage.removeItem('conductionsim-keep'); } catch (e) {}
+      if (!(keep && await restoreShared())) { $('#sel-demo').value = 'normal'; loadDemo('normal'); const o = window.EKGShare && EKGShare.read(); S.srcT = o ? o.t : 0; } }
     syncPlay(); syncPick(); setStatus('');
     $('#loading').remove();
     requestAnimationFrame(t => { lastT = t; frame(t); });
