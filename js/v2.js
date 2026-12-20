@@ -2074,49 +2074,56 @@ function cvHiLeads() {
   else for (const it of pairs) for (const l of it.pair) out[l] = 'ab';
   return out;
 }
-function cvPairFrame() {
-  const D = S.cv.data; G.pf = null;
-  // one pair, or several pairs with the same first lead (aVF group, V2 group, or any such selection): they share e1, e3 and the plane
-  if (!D || !D.items || !D.items.length || !D.items.every(it => it.pair && it.pair[0] === D.items[0].pair[0])) return;
-  const g = S.lab.geo || labGeo(); if (!g || !g.apex) return;
-  const A = S.H.A, P = S.H.pos, sa = [P[3*A.sa], P[3*A.sa+1], P[3*A.sa+2]], ap = g.apex, Lt = Math.hypot(...sub(ap, sa));
-  const e3 = norm(sub(ap, sa)), uw = u => norm([u[0], -u[1], u[2]]), it = D.items[0], ua = CV_U[it.pair[0]], ub = CV_U[it.pair[1]];
-  const wa = uw(ua), e1 = norm(sub(wa, e3.map(v => v * dot(wa, e3)))); let e2 = cross(e3, e1); if (dot(e2, uw(ub)) < 0) e2 = e2.map(v => -v);
-  const O = [0, 1, 2].map(c => (sa[c] + ap[c]) / 2), Lx = 0.42 * Lt;
-  G.pf = { O, sa, ap, e1, e2, e3, ua, ub, Lt, Lx, s: Lx * 0.92 / D.mx };
+// Curves in the heart: centred on Wilson's central terminal (mean of the RA, LA and LL electrodes) and laid along each
+// lead's direction as the body electrodes give it (limb leads between the limb electrodes, V1-V6 from WCT to the chest
+// electrode). The panels keep Valdés' idealised perpendicular axes; inside the heart the true angle between the leads shows.
+function cvWCT() { const e = S.H.electrodes; return [0, 1, 2].map(c => (e.RA[c] + e.LA[c] + e.LL[c]) / 3); }
+function cvLeadDir(l) {   // unit lead direction in world mm (x anatomic left, y cephalad, z anterior)
+  const e = S.H.electrodes, m = (p, q) => [0, 1, 2].map(c => (p[c] + q[c]) / 2), W = cvWCT();
+  const d = { I: sub(e.LA, e.RA), II: sub(e.LL, e.RA), III: sub(e.LL, e.LA), aVR: sub(e.RA, m(e.LA, e.LL)), aVL: sub(e.LA, m(e.RA, e.LL)), aVF: sub(e.LL, m(e.RA, e.LA)) }[l] || (e[l] ? sub(e[l], W) : [1, 0, 0]);
+  return norm(d);
 }
-// curve point -> world: through the pair frame when one pair is shown, else in the true lead directions
-function cvW(p, it) { const f = G.pf; if (!f) return cvToWorld(p); const a = dot(p, f.ua), b = dot(p, it && it.pair ? CV_U[it.pair[1]] : f.ub); return [0, 1, 2].map(c => f.O[c] + f.s * (a * f.e1[c] + b * f.e2[c])); }
-// grid box around the heart for a single selected curve: a Valdés pair (axes A, B and time) or Frank's (X, Y, Z).
+function cvPairFrame() {
+  const D = S.cv.data; G.pf = null; if (!D || !D.items || !S.H) return;
+  G.pf = { O: cvWCT(), s: 58 / D.mx, dir: {} };
+  for (const it of D.items) if (it.pair) for (const l of it.pair) G.pf.dir[l] = cvLeadDir(l);
+}
+// curve point -> world. A pair: its two lead values (recovered on the idealised axes) laid along the electrode-based
+// lead directions. Frank's: X left, Y down, Z front.
+function cvW(p, it) { const f = G.pf; if (!f) return cvToWorld(p);
+  if (it && it.pair) { const [A, B] = it.pair, a = dot(p, CV_U[A]), b = dot(p, CV_U[B]), wa = f.dir[A], wb = f.dir[B]; return [0, 1, 2].map(c => f.O[c] + f.s * (a * wa[c] + b * wb[c])); }
+  return [f.O[0] + p[0] * f.s, f.O[1] - p[1] * f.s, f.O[2] + p[2] * f.s]; }
+// grid cube around the heart: one curve, or several pairs that share their first lead (aVF group, V2 group, or any such
+// selection). It is square to lead A (the lead B direction, or their mean, made perpendicular to it); Frank's uses X, Y, Z.
 // All six faces are built once; each frame draws only the three on the far side from the camera, so it stays behind.
 function cvCage() {
   const D = S.cv.data; G.cage = null; G.axLab = [];
   const lab = $('#labels'); (G.axEls || []).forEach(e => e && e.remove()); G.axEls = [];
   if (G.rib) { ribUpload(G.rib.axes, { p: [], n: [], c: [], k: [] }); ribUpload(G.rib.time, { p: [], n: [], c: [], k: [] }); }
-  if (!D || !D.items || !D.items.length || !G.rib) return;
-  if (D.items.length !== 1 && !G.pf) return;   // several curves: a grid only when they share one plane
-  const it = D.items[0], C = S.H.Cv;
-  let E, Lx, names, cols;
-  let C0 = C;
-  if (it.pair) { if (!G.pf) return; const f = G.pf; C0 = f.O; E = [f.e1, f.e2, f.e3]; Lx = [f.Lx, f.Lx, f.Lt / 2]; names = [it.pair[0] + ' +', D.items.map(x => x.pair[1]).join('/') + ' +', null]; cols = [CV_COL.aTx, CV_COL.bTx, null]; }
-  else { E = [[1, 0, 0], [0, -1, 0], [0, 0, 1]]; Lx = [62, 62, 62]; names = ['X +', 'Y +', 'Z +']; cols = [null, null, null]; }
-  const P = [], faces = [], at = (k, s, i, u, j, v) => [0, 1, 2].map(c => C0[c] + s * Lx[k] * E[k][c] + u * E[i][c] + v * E[j][c]);
+  if (!D || !D.items || !D.items.length || !G.rib || !G.pf) return;
+  const it = D.items[0], f = G.pf, C0 = f.O, Lc = 62;
+  const shared = D.items.every(x => x.pair && x.pair[0] === it.pair?.[0]);
+  if (D.items.length > 1 && !shared) return;   // several curves: a cube only when they share lead A
+  let E, axes;   // axes: [direction, label] for the lead axes drawn as faint rods
+  if (it.pair) { const wa = f.dir[it.pair[0]], bs = D.items.map(x => f.dir[x.pair[1]]), mb = norm([0, 1, 2].map(c => bs.reduce((s, v) => s + v[c], 0)));
+    const e2 = norm(sub(mb, wa.map(v => v * dot(mb, wa)))); E = [wa, e2, norm(cross(wa, e2))];
+    axes = [[wa, it.pair[0] + ' +'], ...D.items.map((x, k) => [bs[k], x.pair[1] + ' +'])]; }
+  else { E = [[1, 0, 0], [0, -1, 0], [0, 0, 1]]; axes = [[E[0], 'X +'], [E[1], 'Y +'], [E[2], 'Z +']]; }
+  const P = [], faces = [], at = (k, sg, i, u, j, v) => [0, 1, 2].map(c => C0[c] + sg * Lc * E[k][c] + u * E[i][c] + v * E[j][c]);
   for (let k = 0; k < 3; k++) for (const sg of [-1, 1]) {
-    const i = (k + 1) % 3, j = (k + 2) % 3, st0 = P.length / 3, ni = 6, nj = 6;
-    for (let q = -ni; q <= ni; q++) { const u = q / ni * Lx[i]; P.push(...at(k, sg, i, u, j, -Lx[j]), ...at(k, sg, i, u, j, Lx[j])); }
-    for (let q = -nj; q <= nj; q++) { const v = q / nj * Lx[j]; P.push(...at(k, sg, i, -Lx[i], j, v), ...at(k, sg, i, Lx[i], j, v)); }
+    const i = (k + 1) % 3, j = (k + 2) % 3, st0 = P.length / 3, n = 6;
+    for (let q = -n; q <= n; q++) { const u = q / n * Lc; P.push(...at(k, sg, i, u, j, -Lc), ...at(k, sg, i, u, j, Lc)); }
+    for (let q = -n; q <= n; q++) { const v = q / n * Lc; P.push(...at(k, sg, i, -Lc, j, v), ...at(k, sg, i, Lc, j, v)); }
     faces.push({ k, sg, start: st0, count: P.length / 3 - st0 });
   }
   const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW);
   G.cage = { b, faces, E, C: C0 };
-  // axis labels at the positive ends
-  G.axLab = E.map((e, k) => [[0, 1, 2].map(c => C0[c] + e[c] * (Lx[k] + 8)), names[k], cols[k]]);
-  G.axEls = G.axLab.map(([, t, col]) => { if (!t) return null; const d = document.createElement('div'); d.className = 'lab axlab'; d.textContent = t; if (col) d.style.color = col; d.style.opacity = '.3'; lab.appendChild(d); return d; });
-  // axis tubes, kept faint (lead A, lead B, the SA -> apex time axis); no time-unrolled curve
-  const A = { p: [], n: [], c: [], k: [] }, T = { p: [], n: [], c: [], k: [] };
-  E.forEach((e, k) => { const L = Lx[k], col = it.pair ? (k === 0 ? CV_COL.a : k === 1 ? CV_COL.b : CV_COL.grid.slice(0, 3)) : CV_COL.grid.slice(0, 3);
-    tubeTris([[0, 1, 2].map(c => C0[c] - e[c] * L), [0, 1, 2].map(c => C0[c] + e[c] * L)], [-1, -1], 0.22, col, A, 6, it.pair && k < 2 ? 0.16 : 0.22); });
-  ribUpload(G.rib.axes, A); ribUpload(G.rib.time, T);
+  // faint lead axes through WCT, labelled at their positive ends
+  G.axLab = axes.map(([e, t]) => [[0, 1, 2].map(c => C0[c] + e[c] * (Lc + 8)), t, it.pair ? CV_COL.aTx : null]);
+  G.axEls = G.axLab.map(([, t, col]) => { const d = document.createElement('div'); d.className = 'lab axlab'; d.textContent = t; if (col) d.style.color = col; d.style.opacity = '.3'; lab.appendChild(d); return d; });
+  const A = { p: [], n: [], c: [], k: [] }, col = it.pair ? CV_COL.a : CV_COL.grid.slice(0, 3);
+  for (const [e] of axes) tubeTris([[0, 1, 2].map(c => C0[c] - e[c] * Lc), [0, 1, 2].map(c => C0[c] + e[c] * Lc)], [-1, -1], 0.22, col, A, 6, it.pair ? 0.16 : 0.22);
+  ribUpload(G.rib.axes, A);
 }
 // tube along a polyline (parallel-transported rings), pushed as plain triangles
 function tubeTris(pts, ks, r, col, out, sides, al) {   // al: fixed alpha (else dim until reached, as the loops)
