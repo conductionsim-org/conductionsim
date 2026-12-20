@@ -1972,7 +1972,7 @@ async function labSuggest() {
 const VM = window.VCGMath, D2R = Math.PI / 180;
 const cvFr = a => [Math.cos(a * D2R), Math.sin(a * D2R), 0], cvPr = a => [Math.cos(a * D2R), 0, Math.sin(a * D2R)];
 const CV_U = { I: cvFr(0), II: cvFr(60), III: cvFr(120), aVR: cvFr(-150), aVL: cvFr(-30), aVF: cvFr(90), V1: cvPr(120), V2: cvPr(90), V3: cvPr(75), V4: cvPr(60), V5: cvPr(30), V6: cvPr(0) };
-const CV_PAIRS = [['I', 'aVF'], ['II', 'aVL'], ['III', 'aVR'], ['V1', 'V5'], ['V2', 'V6'], null, ['aVF', 'V1'], ['aVF', 'V2'], ['aVF', 'V3'], ['aVF', 'V4'], ['aVF', 'V5'], ['aVF', 'V6'], null, ['V2', 'I'], ['V2', 'II'], ['V2', 'III'], ['V2', 'aVR'], ['V2', 'aVL']];
+const CV_PAIRS = [['I', 'aVF'], ['II', 'aVL'], ['III', 'aVR'], ['V1', 'V5'], ['V2', 'V6'], null, ['aVF', 'V1'], ['aVF', 'V2'], ['aVF', 'V3'], ['aVF', 'V4'], ['aVF', 'V5'], ['aVF', 'V6'], null, ['V2', 'I'], ['V2', 'II'], ['V2', 'III'], ['V2', 'aVR'], ['V2', 'aVL'], ['V2', 'aVF']];
 S.cv = { open: false, sel: ['frank'], win: { P: false, QRS: true, T: true }, inHeart: true, data: null };
 // both beats sampled every 2 ms from before P to after T, baseline (PR segment) removed
 function cvBuild() {
@@ -1992,7 +1992,7 @@ function cvBuild() {
   cvGeom();
 }
 // the selection as a list of curves: Frank (one 3D loop), one lead pair, or a whole group of pairs
-const CV_GROUPS = { aVF: ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].map(v => ['aVF', v]), V2: ['I', 'II', 'III', 'aVR', 'aVL'].map(v => ['V2', v]) };
+const CV_GROUPS = { aVF: ['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].map(v => ['aVF', v]), V2: ['I', 'II', 'III', 'aVR', 'aVL', 'aVF'].map(v => ['V2', v]) };
 function cvItems() {
   const out = [], seen = new Set(), add = pr => { const k = pr.join('|'); if (!seen.has(k)) { seen.add(k); out.push({ name: pr.join(' × '), pair: pr }); } };
   for (const s of S.cv.sel) { if (s === 'frank') out.unshift({ name: "Frank's" }); else if (s.startsWith('g:')) CV_GROUPS[s.slice(2)].forEach(add); else add(s.split('|')); }
