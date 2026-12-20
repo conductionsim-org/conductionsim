@@ -186,7 +186,7 @@ function initGL() {
   G.labelEls = G.labels.map(([t]) => { const d = document.createElement('div'); d.className = 'lab'; d.textContent = t; box.appendChild(d); return d; });
   G.lead = { p: buf(new Float32Array(3)), c: buf(new Float32Array(3)), s: buf(new Float32Array(1)), n: 0 };
   buildTorso();
-  G.cam = { yaw: 0.3, pitch: 0.08, dist: 380, target: [G.center[0], G.center[1] - 16, G.center[2]] };
+  G.cam = { yaw: 0.3, pitch: 0.08, dist: 315, target: [G.center[0], G.center[1] - 16, G.center[2]] };
   bindControls();
 }
 
@@ -224,9 +224,19 @@ function cameraMats() {
   const eye = [t[0] + c.dist * Math.sin(c.yaw) * Math.cos(c.pitch), t[1] + c.dist * Math.sin(c.pitch), t[2] + c.dist * Math.cos(c.yaw) * Math.cos(c.pitch)];
   // tall, narrow screens: step back so the whole heart fits the width, and lift it above the 12-lead card
   let asp = w / h, fit = asp < 0.9 ? Math.min(2, 0.76 / asp) : 1, lift = asp < 0.9 ? 0.1 : 0;
-  // phone with a module sheet open: centre the heart in the space above the sheet, a little smaller
-  if (w <= 820) { const sh = document.querySelector('#curves:not([hidden]),#lab:not([hidden]),#waves:not([hidden])'); const sH = sh ? sh.offsetHeight : 0;
-    if (sH > 40) { const free = Math.max(0.3, (h - sH) / h); lift = sH / h + 0.04; fit *= Math.min(1.8, 0.95 / free * 0.62 + 0.4); } }
+  // phones: centre the heart in the free space between the top buttons and whatever sits below it (the rhythm bar, or a
+  // module sheet), and size it to that space. With Waves open the rhythm bar and 12-lead strip sit on top of the sheet.
+  if (w <= 820) {
+    const B = document.body, sh = document.querySelector('#curves:not([hidden]),#lab:not([hidden]),#waves:not([hidden])'), sH = sh ? sh.offsetHeight : 0;
+    const wv = !!(sh && sh.id === 'waves'), card = $('#ekg-card'), cH = card && !card.hidden ? card.offsetHeight : 0;
+    B.classList.toggle('sheet-wv', wv);
+    if (G.lay !== sH + '|' + cH) { G.lay = sH + '|' + cH; B.style.setProperty('--sh', sH + 'px'); B.style.setProperty('--ch', cH + 'px'); }
+    const bar = $('#ekg-pick'), top = 50;
+    let bot = h; if (bar) bot = Math.min(bot, bar.getBoundingClientRect().top); if (sH > 40 && !wv) bot = Math.min(bot, h - sH);
+    bot -= 6; const free = Math.max(0.22, (bot - top) / h);
+    lift = 1 - (top + bot) / h - 0.06;   // NDC height of the middle of the free space (the target sits a little below the heart's centre)
+    fit = Math.max(asp < 0.9 ? Math.min(2, 0.7 / asp) : 1, 0.64 / free);
+  }
   if (fit !== 1) for (let k = 0; k < 3; k++) eye[k] = t[k] + (eye[k] - t[k]) * fit;
   const V = M4.look(eye, t, [0, 1, 0]), P = M4.persp(0.62, w / h, 5, 4000);
   if (lift) P[9] -= lift;
