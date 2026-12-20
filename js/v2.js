@@ -1356,7 +1356,7 @@ async function analyseImage(opts) {
   if (!S.sampleName) $('#sel-demo').value = '';
   setStatus((sc.lowQuality ? 'Low tracing quality — enlarge the EKG card to check the tracing. ' : '') + `${D.layout}, ${m.nBeats} beats, fitted`);
   drawOverlay(); updatePSum();
-  const rf = out.findings.find(f => f.k === 'Rhythm'); setPick(S.sampleName || (rf ? rf.v : 'Uploaded EKG'));
+  setPick(S.sampleName || 'Uploaded EKG');   // no diagnosis shown for an upload
   if (!$('#ekg-card').classList.contains('big')) $('#src').hidden = true;
 }
 // low right atrium near the coronary sinus ostium: the lowest right-atrial node 12-30 mm from the AV node
@@ -1657,10 +1657,10 @@ function bindUI() {
     if (e.code === 'Space') { e.preventDefault(); S.playing = !S.playing; syncPlay(); }
     if (e.code === 'ArrowRight') { S.t = Math.min(S.timeline.dur, S.t + (e.shiftKey ? 0.05 : 0.005)); S.playing = false; syncPlay(); }
     if (e.code === 'ArrowLeft') { S.t = Math.max(0, S.t - (e.shiftKey ? 0.05 : 0.005)); S.playing = false; syncPlay(); } });
-  $('#file').addEventListener('change', e => { const f = e.target.files[0]; closePops(); if (f) { S.rowOverride = null; setPick(f.name); handleFile(f); } e.target.value = ''; });
+  $('#file').addEventListener('change', e => { const f = e.target.files[0]; closePops(); if (f) { S.rowOverride = null; setPick('Uploaded EKG'); handleFile(f); } e.target.value = ''; });
   const dz = $('#drop'); ['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('on'); }));
   ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === dz) dz.classList.remove('on'); }));
-  document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) { S.rowOverride = null; setPick(f.name); handleFile(f); } });
+  document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) { S.rowOverride = null; setPick('Uploaded EKG'); handleFile(f); } });
   $('#sel-demo').onchange = e => { const v = e.target.value; if (!v) return; if (v.startsWith('sample:')) { const [, n] = v.split(':'); loadSample(n, e.target.selectedOptions[0].textContent); } else { loadDemo(v); if (window.EKGShare) S.srcT = EKGShare.save({ kind: 'demo', value: v }); } syncPick(); };
   for (const id of ['#sel-layout', '#sel-speed']) $(id).onchange = () => { S.rowOverride = null; analyseImage(); };
   $('#btn-reanalyse').onclick = () => { S.rowOverride = null; analyseImage(); };
@@ -2193,8 +2193,9 @@ function setModule(k) {
   if (next === 'lab') labOpen(true); else if (next === 'curves') cvOpen(true); else if (next === 'waves') wvOpen(true);
   syncTopr();
 }
-// Waves: the map panel; closing it puts the heart back to the plain wave
-function wvOpen(on) { S.wvOpen = on; $('#waves').hidden = !on; $('#wv-btn').setAttribute('aria-pressed', on); if (!on && S.mode !== 'wave') setMode('wave'); }
+// Waves: the map panel, opening on Activation (Activation and Repolarization offered); closing it puts the heart back to the plain wave
+function wvOpen(on) { S.wvOpen = on; $('#waves').hidden = !on; $('#wv-btn').setAttribute('aria-pressed', on);
+  if (on) setMode(S.mode === 'rep' ? 'rep' : 'act'); else if (S.mode !== 'wave') setMode('wave'); }
 function cvOpen(on) {
   S.cv.open = on; $('#curves').hidden = !on; $('#cv-btn').setAttribute('aria-pressed', on); syncTopr();
   // Curves hides the conduction system and Purkinje fibres (the boxes stay usable); closing restores what was set before
