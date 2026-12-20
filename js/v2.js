@@ -208,7 +208,7 @@ function buildTorso() {
   const outw = names.map(k => { const e = el[k]; return norm([e[0] - Xm, 0, e[2] - zc]); });
   G.elecPos = names.map((k, n) => { const e = el[k], o = outw[n]; return [e[0] + o[0] * 3, e[1], e[2] + o[2] * 3]; });   // where the EKG is computed from
   // each electrode a small flat disc lying on the skin (facing outward)
-  { const T = [], R0 = 2.6, ns = 24;
+  { const T = [], R0 = 1.3, ns = 20;
     G.elecPos.forEach((c, n) => { const o = outw[n], t1 = norm(cross(o, [0, 1, 0])), t2 = cross(o, t1);
       for (let q = 0; q < ns; q++) { const a = q / ns * 2 * Math.PI, b2 = (q + 1) / ns * 2 * Math.PI, pt = an => [0, 1, 2].map(i => c[i] + R0 * (Math.cos(an) * t1[i] + Math.sin(an) * t2[i]));
         T.push(...c, ...pt(a), ...pt(b2)); } });
