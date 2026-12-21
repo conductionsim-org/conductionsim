@@ -245,3 +245,7 @@ a{color:#d5e4e6}
   #maps.open .vis,body.sheet #maps.open .vis{display:grid}
   #maps{gap:6px;z-index:11}
 }
+/* the top buttons and Layers sit back a little; full strength on hover or focus */
+.topr .pill,#vis-tog{opacity:.72;transition:opacity .15s}
+.topr .pill:hover,#vis-tog:hover,.topr .pill:focus-visible,#vis-tog:focus-visible{opacity:1}
+.topr .pill[aria-pressed=true],#vis-tog[aria-expanded=true]{opacity:.86}
