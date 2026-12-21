@@ -2039,7 +2039,7 @@ async function labSuggest() {
 const VM = window.VCGMath, D2R = Math.PI / 180;
 const cvFr = a => [Math.cos(a * D2R), Math.sin(a * D2R), 0], cvPr = a => [Math.cos(a * D2R), 0, Math.sin(a * D2R)];
 const CV_U = { I: cvFr(0), II: cvFr(60), III: cvFr(120), aVR: cvFr(-150), aVL: cvFr(-30), aVF: cvFr(90), V1: cvPr(120), V2: cvPr(90), V3: cvPr(75), V4: cvPr(60), V5: cvPr(30), V6: cvPr(0) };
-const CV_PAIRS = [['I', 'aVF'], ['II', 'aVL'], ['III', 'aVR'], ['V1', 'V5'], ['V2', 'V6'], null, ['aVF', 'V1'], ['aVF', 'V2'], ['aVF', 'V3'], ['aVF', 'V4'], ['aVF', 'V5'], ['aVF', 'V6'], null, ['V2', 'I'], ['V2', 'II'], ['V2', 'III'], ['V2', 'aVR'], ['V2', 'aVL'], ['V2', 'aVF']];
+const CV_PAIRS = [['I', 'aVF'], ['I', 'II'], ['II', 'aVL'], ['III', 'aVR'], ['V1', 'V5'], ['V2', 'V6'], null, ['aVF', 'V1'], ['aVF', 'V2'], ['aVF', 'V3'], ['aVF', 'V4'], ['aVF', 'V5'], ['aVF', 'V6'], null, ['V2', 'I'], ['V2', 'II'], ['V2', 'III'], ['V2', 'aVR'], ['V2', 'aVL'], ['V2', 'aVF']];
 S.cv = { open: false, sel: ['I|aVF'], win: { P: false, QRS: true, T: true }, inHeart: true, data: null };
 // both beats sampled every 2 ms from before P to after T, baseline (PR segment) removed
 function cvBuild() {
@@ -2069,8 +2069,10 @@ function cvItems() {
 function cvPoints(L, it) {
   if (!L) return null; const n = S.cv.data.ks.length;
   if (!it.pair) { const X = VM.toXYZ(Object.fromEntries(Object.entries(L).map(([k, v]) => [k, Float64Array.from(v)]))); return Array.from({ length: n }, (_, i) => [X.x[i], X.y[i], X.z[i]]); }
-  const [A, B] = it.pair, a = L[A], b = L[B], ua = CV_U[A], ub = CV_U[B]; if (!a || !b) return null;
-  return Array.from({ length: n }, (_, i) => [a[i] * ua[0] + b[i] * ub[0], a[i] * ua[1] + b[i] * ub[1], a[i] * ua[2] + b[i] * ub[2]]);
+  // a pair is kept as its two lead values [A, B, 0]: the panel plots them on square axes (Valdés), the heart lays them
+  // along the leads' real directions; this works for any two leads, perpendicular or not (I x II meet at ~60°)
+  const [A, B] = it.pair, a = L[A], b = L[B]; if (!a || !b) return null;
+  return Array.from({ length: n }, (_, i) => [a[i], b[i], 0]);
 }
 function cvGeom() {
   const D = S.cv.data; if (!D) return;
@@ -2114,7 +2116,7 @@ function cvDraw() {
     const k = cn.dataset.k, it = D.items[+cn.dataset.i], W = cn.clientWidth, H = cn.clientHeight; if (!W || !it || !(it.pm || it.pr) || (!it.pair && !CV_PLANES[k])) return;
     if (cn.width !== Math.round(W * dpr)) { cn.width = Math.round(W * dpr); cn.height = Math.round(H * dpr); }
     const x = cn.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-    const proj = !it.pair ? CV_PLANES[k][1] : (() => { const ua = CV_U[it.pair[0]], ub = CV_U[it.pair[1]]; return p => [p[0] * ua[0] + p[1] * ua[1] + p[2] * ua[2], -(p[0] * ub[0] + p[1] * ub[1] + p[2] * ub[2])]; })();
+    const proj = !it.pair ? CV_PLANES[k][1] : p => [p[0], -p[1]];
     const sc = Math.min(W, H) * 0.44 / D.mx, cx = W / 2, cy = H / 2;
     x.strokeStyle = (LT ? 'rgba(1,93,103,.1)' : 'rgba(255,255,255,.08)'); x.beginPath(); x.moveTo(0, cy); x.lineTo(W, cy); x.moveTo(cx, 0); x.lineTo(cx, H); x.stroke();
     // from the J point on (ST segment and T wave) the curve turns amber
@@ -2164,7 +2166,7 @@ function cvPairFrame() {
 // curve point -> world. A pair: its two lead values (recovered on the idealised axes) laid along the electrode-based
 // lead directions. Frank's: X left, Y down, Z front.
 function cvW(p, it) { const f = G.pf; if (!f) return cvToWorld(p);
-  if (it && it.pair) { const [A, B] = it.pair, a = dot(p, CV_U[A]), b = dot(p, CV_U[B]), wa = f.dir[A], wb = f.dir[B]; return [0, 1, 2].map(c => f.O[c] + f.s * (a * wa[c] + b * wb[c])); }
+  if (it && it.pair) { const [A, B] = it.pair, a = p[0], b = p[1], wa = f.dir[A], wb = f.dir[B]; return [0, 1, 2].map(c => f.O[c] + f.s * (a * wa[c] + b * wb[c])); }
   return [f.O[0] + p[0] * f.s, f.O[1] - p[1] * f.s, f.O[2] + p[2] * f.s]; }
 // grid cube around the heart: one curve, or several pairs that share their first lead (aVF group, V2 group, or any such
 // selection). It is square to lead A (the lead B direction, or their mean, made perpendicular to it); Frank's uses X, Y, Z.
