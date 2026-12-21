@@ -1735,12 +1735,14 @@ function setMode(m) { S.mode = m; document.querySelectorAll('#maps-seg button').
 const SAMPLES = [['ptbxl-08277-sinus', 'Sinus rhythm'], ['ptbxl-19859-avb1', 'First-degree AV block'], ['ptbxl-01222-wenckebach', 'Mobitz I (Wenckebach)'], ['ptbxl-10994-pac', 'Premature atrial complex'],
   ['ptbxl-00172-rbbb', 'Right bundle branch block'], ['ptbxl-00618-lbbb', 'Left bundle branch block'], ['ptbxl-00018-flutter', 'Atrial flutter'], ['ptbxl-19974-af-lbbb', 'Atrial fibrillation with LBBB'], ['vt', 'Ventricular tachycardia (synthetic)']];
 const MOD_ORDER = ['normal', 'avb1', 'wenck', 'mobitz2', 'avb2', 'chb', 'lbbb', 'rbbb', 'lafb', 'er', 'af', 'afl', 'aflv', 'eat', 'avnrt', 'vt_rvot', 'vt_apex', 'vt_inf'];
-// the picker groups every example by kind of rhythm; recorded EKGs carry a small tag, modeled ones none
-const PICK_GROUPS = [['Normal', ['sample:ptbxl-08277-sinus', 'normal']],
-  ['Bradyarrhythmias', ['sample:ptbxl-19859-avb1', 'avb1', 'sample:ptbxl-01222-wenckebach', 'wenck', 'mobitz2', 'avb2', 'chb']],
-  ['Supraventricular arrhythmias', ['sample:ptbxl-10994-pac', 'sample:ptbxl-00018-flutter', 'afl', 'aflv', 'sample:ptbxl-19974-af-lbbb', 'af', 'eat', 'avnrt']],
-  ['Ventricular arrhythmias', ['sample:vt', 'vt_rvot', 'vt_apex', 'vt_inf']],
-  ['Other', ['sample:ptbxl-00172-rbbb', 'rbbb', 'sample:ptbxl-00618-lbbb', 'lbbb', 'lafb', 'er']]];
+// the picker shows one example of each kind of rhythm, grouped; the modeled version where there is one (clean, and the
+// heart shows exactly what makes the tracing). The other samples and variants stay loadable (links, saved settings) but
+// are not listed.
+const PICK_GROUPS = [['Normal', ['normal']],
+  ['Bradyarrhythmias', ['avb1', 'wenck', 'mobitz2', 'avb2', 'chb']],
+  ['Supraventricular arrhythmias', ['sample:ptbxl-10994-pac', 'af', 'afl', 'eat', 'avnrt']],
+  ['Ventricular arrhythmias', ['vt_rvot', 'vt_apex']],
+  ['Other', ['rbbb', 'lbbb', 'lafb', 'er']]];
 function buildPicker() {
   const sel = $('#sel-demo'); sel.innerHTML = '<option value=""></option>';
   const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
@@ -1750,7 +1752,6 @@ function buildPicker() {
     b.innerHTML = `<span>${esc(name[v])}</span>` + (v.startsWith('sample:') ? '<span class="tag">recorded</span>' : '');
     b.onclick = () => { closePops(); sel.value = v; sel.dispatchEvent(new Event('change')); }; box.appendChild(b); used.add(v); };
   const groups = PICK_GROUPS.map(([g, vs]) => [g, vs.filter(v => name[v])]);
-  groups[groups.length - 1][1].push(...Object.keys(name).filter(v => !PICK_GROUPS.some(([, vs]) => vs.includes(v))));   // anything new lands in Other
   for (const [g, vs] of groups) { if (!vs.length) continue; const h = document.createElement('div'); h.className = 'grp'; h.textContent = g; box.appendChild(h); vs.forEach(btn); }
 }
 function syncPick() { const v = $('#sel-demo').value; document.querySelectorAll('#pick-menu .opt').forEach(b => b.classList.toggle('on', b.dataset.v === v)); const o = $('#sel-demo').selectedOptions[0]; if (v && o) setPick(o.textContent); }
