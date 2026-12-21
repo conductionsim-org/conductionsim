@@ -2021,15 +2021,18 @@ function labGeo() {
   const branch = (s0, zEnd) => { const th = ringTh(s0); let raw = [ringAt(s0)]; for (let z = 92; z >= zEnd; z -= 2) { const w = surf(th, z); if (w != null) raw.push(outV(w, 1.8)); }
     for (let r = 0; r < 3; r++) raw = raw.map((p, k) => k === 0 || k === raw.length - 1 ? p : [0, 1, 2].map(j => (raw[k - 1][j] + 2 * p[j] + raw[k + 1][j]) / 4)); return raw; };
   const span = (a, b) => { const o = []; for (let q = a; q <= b + 1e-6; q += 0.01) o.push(ringAt(Math.min(b, q))); return o; };
+  // two colours only: the veins offered as lead sites (and the CS / great cardiac vein the lead travels through) blue-green,
+  // the rest dark blue-grey
+  const ACC = [0.18, 0.72, 0.68], OFF = [0.3, 0.36, 0.44];
   const tree = [
-    { n: 'Coronary sinus', c: [0.62, 0.6, 0.95], w: 3.6, pts: [[P[3*os], P[3*os+1], P[3*os+2]], ...span(0, sVV)] },
-    { n: 'Great cardiac vein', c: [0.98, 0.6, 0.22], w: 2.9, pts: span(sVV, 1) },
-    { n: 'Middle cardiac vein', c: [0.95, 0.27, 0.22], w: 2.3, pts: branch(0, 10) },
-    { n: 'Posterior vein', c: [0.98, 0.88, 0.3], w: 1.9, pts: branch(0.15, 24) },
-    { n: 'Posterolateral vein', c: [0.3, 0.78, 0.38], w: 2.0, pts: veins.pl ? [ringAt(veins.pl.s), ...branch(veins.pl.s, 22).slice(1)] : [] },
-    { n: 'Lateral vein', c: [0.72, 0.4, 0.92], w: 2.0, pts: branch(0.5, 22) },
-    { n: 'Anterolateral vein', c: [0.25, 0.82, 0.85], w: 1.9, pts: branch(0.7, 24) },
-    { n: 'Anterior interventricular vein', c: [0.25, 0.48, 0.98], w: 2.3, pts: branch(1, 10) } ];
+    { n: 'Coronary sinus', c: ACC, w: 3.6, pts: [[P[3*os], P[3*os+1], P[3*os+2]], ...span(0, sVV)] },
+    { n: 'Great cardiac vein', c: ACC, w: 2.9, pts: span(sVV, 1) },
+    { n: 'Middle cardiac vein', c: OFF, w: 2.3, pts: branch(0, 10) },
+    { n: 'Posterior vein', c: OFF, w: 1.9, pts: branch(0.15, 24) },
+    { n: 'Posterolateral vein', c: ACC, w: 2.0, pts: veins.pl ? [ringAt(veins.pl.s), ...branch(veins.pl.s, 22).slice(1)] : [] },
+    { n: 'Lateral vein', c: ACC, w: 2.0, pts: branch(0.5, 22) },
+    { n: 'Anterolateral vein', c: ACC, w: 1.9, pts: branch(0.7, 24) },
+    { n: 'Anterior interventricular vein', c: OFF, w: 2.3, pts: branch(1, 10) } ];
   return (S.lab.geo = { rvApex, rv, nodes, veins, ring, ringAt, ringLen, sVV, os, apex, ax, tree });
 }
 // transvenous route shared by both leads, from the model's own anatomy: down the superior vena cava (the centre line
@@ -2099,7 +2102,8 @@ function buildLeadGeom() {
 }
 // DOM labels for the venous tree, placed each frame in draw()
 function syncVenLabels() {
-  const lg = $('#lab-ven'); if (lg) lg.innerHTML = (G.venLab || []).map(([t, , c]) => `<span><i style="background:rgb(${c.map(v => Math.round(v * 255)).join(',')})"></i>${t.replace(' interventricular', ' interventric.').replace(' vein', '')}</span>`).join('');
+  const lg = $('#lab-ven'), rgb = c => `rgb(${c.map(v => Math.round(v * 255)).join(',')})`, cs = [...new Set((G.venLab || []).map(x => rgb(x[2])))];
+  if (lg) lg.innerHTML = G.venLab && cs.length === 2 ? `<span><i style="background:${cs[0]}"></i>Accessible veins</span><span><i style="background:${cs[1]}"></i>Other veins</span>` : '';
   const box = $('#labels'); (G.venEls || []).forEach(e => e.remove()); G.venEls = [];
   if (!G.venLab) return;
   G.venEls = G.venLab.map(([t, , c]) => { const d = document.createElement('div'); d.className = 'lab vlab'; d.textContent = t; d.style.borderLeftColor = `rgb(${c.map(v => Math.round(v * 255)).join(',')})`; box.appendChild(d); return d; });
