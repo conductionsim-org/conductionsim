@@ -355,6 +355,12 @@
   }
   function simulate(H, s) {
     const p = baseParams(H, s);
+    if (s.vonly) {
+      // ventricular pacing with no atrial lead: the leads alone activate the ventricles (AV conduction cut, so neither
+      // intrinsic conduction nor the atria take part)
+      p.cv[H.CL.AVN] = 0; for (const x of s.pace || []) p.sources.push(x);
+      return finish(H, s, solve(H, p));
+    }
     if (s.rhythm === 'focal' || s.rhythm === 'vt' || s.rhythm === 'chb') {
       // ventricular focus / VT exit / escape: activation from chosen node(s); AV dissociation
       for (const i of s.focus) p.sources.push([i, 0]);

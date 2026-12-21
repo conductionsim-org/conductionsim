@@ -268,7 +268,7 @@ function repRanges() {
   return (sim._rep = { a0: pc(a, 0.05), a1: Math.max(pc(a, 0.05) + 10, pc(a, 0.95)), v0: pc(v, 0.05), v1: Math.max(pc(v, 0.05) + 10, pc(v, 0.95)) });
 }
 function stateColor(tau, at, rt, atrial, out, o) {
-  if (!isFinite(at)) { out[o] = 0.33; out[o+1] = 0.33; out[o+2] = 0.36; return; }
+  if (!isFinite(at)) { if (atrial && S.sim && S.sim.pace) { out[o] = REST_A[0]; out[o+1] = REST_A[1]; out[o+2] = REST_A[2]; } else { out[o] = 0.33; out[o+1] = 0.33; out[o+2] = 0.36; } return; }
   const base = atrial ? REST_A : REST;
   if (S.mode === 'act') { // isochronal activation map
     const span = atrial ? Math.max(1, S.sim.amax - S.sim.amin) : Math.max(1, S.sim.vmax - S.sim.vmin);
@@ -303,7 +303,7 @@ function cvRamp(f, out, o) { const c = ramp(RAMP_CV, f); out[o] = c[0]; out[o+1]
 const cvF = v => Math.log(Math.max(0.1, v) / 0.15) / Math.log(2.5 / 0.15);
 function condColor(i, tau, atrial, out, o) {
   const C = S.cond, sim = S.sim, at = atrial && sim.atAtr ? sim.atAtr[i] : sim.at[i], base = atrial ? REST_A : REST;
-  if (!isFinite(at)) { out[o] = 0.33; out[o+1] = 0.33; out[o+2] = 0.36; return; }
+  if (!isFinite(at)) { const q = atrial && sim.pace ? REST_A : [0.33, 0.33, 0.36]; out[o] = q[0]; out[o+1] = q[1]; out[o+2] = q[2]; return; }   // unpaced atria at rest
   let c;
   if (C.origin && !atrial) {
     const band = (Math.floor((at - sim.vmin) / 10) % 2) ? 0.8 : 1, k = C.origin[i];
@@ -622,7 +622,8 @@ function runScenario(sc, opt) {
   // complete heart block, paced: the device tracks the sinus P waves (VDD), so the ventricles follow the atria and
   // the escape rhythm is overdriven; AV conduction stays blocked
   let eP = e;
-  if (pace && sc.rhythm === 'chb' && !S.ectopic) { eP = Object.assign({}, e, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e.blocks, { AVN3: 1 }) });
+  if (pace && !ATRIAL_LEAD) eP = Object.assign({}, e, { vonly: true });
+  else if (pace && sc.rhythm === 'chb' && !S.ectopic) { eP = Object.assign({}, e, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e.blocks, { AVN3: 1 }) });
     S.scenTL = Object.assign({}, sc, { rhythm: 'sinus', hr: sc.atrialRate || 78 }); }
   const det = S.detail && !S.ectopic && S.detail.key === detailKey(sc);
   if (pace) { S.refSim = HE.simulate(S.H, e); if (det) applyDetail(S.refSim, true); S.refSim.avnDelay = e.avnDelay; eP = Object.assign({}, eP, { pace }); }
@@ -1759,12 +1760,14 @@ function applyPanel() { const sc = scenarioFromPanel(); const keep = !!S.rec; ru
 function stepBeat(d) { const TL = S.timeline; if (!TL) return; const v = S.sim ? S.sim.vmin / 1000 : 0; const starts = TL.onsets.map(o => o - v - 0.02); let k = starts.findIndex(s => s > S.t + 1e-3); if (d > 0) S.t = k >= 0 ? starts[k] : starts[0]; else { k = (k < 0 ? starts.length : k) - 2; S.t = Math.max(0, starts[Math.max(0, k)]); } S.playing = false; syncPlay(); }
 
 // ================================================================ v2: pacing, conduction data, legend
+const ATRIAL_LEAD = false;   // Lead Lab has no atrial lead: pacing is ventricular only, not timed to the atria (the AV-delay
+                             // path below is kept for when an atrial lead is added)
 const ATR_SENSE = 30;   // ms from sinus-node firing to atrial sensing by a right-atrial lead
 function labPace(e) {
   const L = S.lab; if (L.mode === 'off' || !S.H) return null;
   const g = labGeo(); if (!g) return null;
   // AV delay is timed to the first ventricular stimulus; VV > 0 = LV first, VV < 0 = RV first
-  const tV = ATR_SENSE + L.av, lvN = poleNode(L.vein, L.pole);
+  const tV = ATRIAL_LEAD ? ATR_SENSE + L.av : 0, lvN = poleNode(L.vein, L.pole);
   if (L.mode === 'lv') return [[lvN, tV]];
   const rvN = g.rv[L.rv] ?? g.rvApex;
   if (L.mode === 'rv') return [[rvN, tV]];
@@ -1793,9 +1796,9 @@ function computeCond(e, pace) {
   S.cond = { cv, origin: null, edge: null, share: null };
   if (!pace) return;
   const kinds = paceKinds(), groups = [];
-  const intrinsic = intrinsicSources(e); if (intrinsic) groups.push([0, intrinsic]);
+  const intrinsic = e.vonly ? null : intrinsicSources(e); if (intrinsic) groups.push([0, intrinsic]);
   pace.forEach((x, k) => groups.push([kinds[k], [x]]));
-  const fields = groups.map(([k, src]) => { const p = HE.baseParams(H, e); if (['focal', 'vt', 'chb'].includes(e.rhythm)) p.cv[H.CL.AVN] = 0; p.sources = src; return [k, HE.solve(H, p)]; });
+  const fields = groups.map(([k, src]) => { const p = HE.baseParams(H, e); if (['focal', 'vt', 'chb'].includes(e.rhythm)) p.cv[H.CL.AVN] = 0; if (e.vonly) p.cv[H.CL.AVN] = 0; p.sources = src; return [k, HE.solve(H, p)]; });
   const origin = new Uint8Array(N), cnt = [0, 0, 0]; let nv = 0;
   for (let i = 0; i < N; i++) { if (H.A.typ[i] > 3) continue; let bk = 0, bt = Infinity; for (const [k, f] of fields) if (f[i] < bt) { bt = f[i]; bk = k; } origin[i] = bk; cnt[bk]++; nv++; }
   const edge = new Uint8Array(N);
@@ -1868,33 +1871,55 @@ function labGeo() {
   { const n = nearC(i => A.seg[i] === 23 && A.endo[i] === 2); rv.rvot = n >= 0 ? n : rvApex; }
   return (S.lab.geo = { at, out, uTh, rvApex, rv, nodes, apex, ax });
 }
+// transvenous route shared by both leads, from the model's own anatomy: down the superior vena cava (the centre line
+// of the vessel mesh just above the right atrium), into the RA cavity; and the tricuspid valve, the middle of the ring
+// where right-atrial wall meets right-ventricular wall
+function venousRoute() {
+  if (S.lab.vroute) return S.lab.vroute;
+  const H = S.H, A = H.A, P = H.pos, N = H.N, V = G.P, sn = A.snode;
+  const cen = f => { const c = [0, 0, 0]; let n = 0; for (let i = 0; i < N; i++) if (f(i)) { c[0] += P[3*i]; c[1] += P[3*i+1]; c[2] += P[3*i+2]; n++; } return n ? c.map(v => v / n) : null; };
+  const ra = cen(i => A.typ[i] === 4), rvCav = cen(i => A.typ[i] === 2 && A.endo[i]);
+  let raTop = -1e9; for (let i = 0; i < N; i++) if (A.typ[i] === 4 && P[3*i+1] > raTop) raTop = P[3*i+1];
+  // SVC: vessel-mesh vertices in a slab, close to the RA (the aorta and pulmonary trunk lie well to the left)
+  const svcAt = y => { let x = 0, z = 0, n = 0; for (let v = 0; v < G.nv; v++) if (sn[v] < 0 && Math.abs(V[3*v+1] - y) < 3 && Math.hypot(V[3*v] - ra[0], V[3*v+2] - ra[2]) < 20) { x += V[3*v]; z += V[3*v+2]; n++; }
+    return n > 8 ? [x / n, y, z / n] : null; };
+  const s1 = svcAt(raTop + 8) || [ra[0] + 6, raTop + 8, ra[2] + 6], s2 = svcAt(raTop + 26) || [s1[0], raTop + 26, s1[2]];
+  const up = norm(sub(s2, s1)), svcTop = [0, 1, 2].map(k => s1[k] + up[k] * 45), junction = [0, 1, 2].map(k => s1[k] - up[k] * 6);
+  // tricuspid annulus: midpoints of touching RA/RV wall nodes, the outliers (septal contacts) trimmed around the median
+  const mids = []; const rvN = []; for (let i = 0; i < N; i++) if (A.typ[i] === 2 || A.typ[i] === 3) rvN.push(i);
+  for (let i = 0; i < N; i++) if (A.typ[i] === 4) for (const j of rvN) { const d = Math.hypot(P[3*i] - P[3*j], P[3*i+1] - P[3*j+1], P[3*i+2] - P[3*j+2]); if (d < 3.2) { mids.push([0, 1, 2].map(k => (P[3*i+k] + P[3*j+k]) / 2)); break; } }
+  const med = [0, 1, 2].map(k => { const a = mids.map(q => q[k]).sort((x, y) => x - y); return a[a.length >> 1]; });
+  const keep = mids.filter(q => Math.hypot(...sub(q, med)) < 18), tv = keep.length ? [0, 1, 2].map(k => keep.reduce((a, q) => a + q[k], 0) / keep.length) : med;
+  return (S.lab.vroute = { svcTop, junction, ra, tv, rvCav });
+}
 function poleNode(v, pl) { return labGeo().nodes[v][pl]; }
 // lead bodies as point sprites: CS lead from the coronary-sinus ostium round the AV groove and down the vein; RV lead
 // from the SVC through the right atrium to the RV apex
 function buildLeadGeom() {
   const L = S.lab; if (L.mode === 'off' || !S.H) { G.lead.n = 0; return; }
-  const g = labGeo(), H = S.H, A = H.A, P = H.pos, pts = [], col = [], sz = [];
+  const g = labGeo(), H = S.H, A = H.A, P = H.pos, pts = [], col = [], sz = []; G.leadPath = {};
   const vu = VEINS.find(v => v[0] === L.vein)[2];
   const line = (poly, c, s) => { for (let k = 1; k < poly.length; k++) { const a = poly[k - 1], b = poly[k], n = Math.max(1, Math.ceil(Math.hypot(...sub(b, a)) / 0.8));
     for (let q = 0; q < n; q++) { const f = q / n; pts.push(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); col.push(...c); sz.push(s); } } };
   const smooth = (poly, it) => { let q = poly; for (let r = 0; r < it; r++) q = q.map((p, k) => k === 0 || k === q.length - 1 ? p : [0, 1, 2].map(j => (q[k - 1][j] + 2 * p[j] + q[k + 1][j]) / 4)); return q; };
   // CS lead
   if (L.mode !== 'rv') {
-  const os = lowRAFocus(), poly = [[P[3*os], P[3*os+1], P[3*os+2]]];
+  const VR = venousRoute(), os = lowRAFocus(), osP = [P[3*os], P[3*os+1], P[3*os+2]];
+  // down the SVC, across the RA cavity to the coronary-sinus ostium (low, posterior, by the septum), then round the groove
+  const poly = [VR.svcTop, VR.junction, [0, 1, 2].map(k => VR.ra[k] * 0.6 + osP[k] * 0.4), osP];
   for (let u = 0.2; u <= vu + 1e-6; u += 0.12) poly.push(g.out(g.at(u, 92), 2.2));
   for (let z = 88; z >= 24; z -= 4) poly.push(g.out(g.at(vu, z), 2.2));
-  line(smooth(poly, 4), [0.55, 0.52, 0.47], 1.6);
+  const csl = smooth(poly, 4); G.leadPath = { cs: csl }; line(csl, [0.55, 0.52, 0.47], 1.6);
   // electrodes; the pacing cathode bright
   for (const [pl] of POLES) { const p = g.out(g.nodes[L.vein][pl], 2.4), on = pl === L.pole; pts.push(...p); col.push(...(on ? PAL.cream : [0.78, 0.74, 0.66])); sz.push(on ? 4.6 : 3.0); }
   }
   if (L.mode === 'biv' || L.mode === 'rv') {
     const rn = g.rv[L.rv] ?? g.rvApex;
-    let svc = -1, sy = -1e9; for (let i = 0; i < H.N; i++) if (A.typ[i] === 4 && P[3*i+1] > sy) { sy = P[3*i+1]; svc = i; }
-    const raC = [0, 0, 0]; let n = 0; for (let i = 0; i < H.N; i++) if (A.typ[i] === 4) { raC[0] += P[3*i]; raC[1] += P[3*i+1]; raC[2] += P[3*i+2]; n++; }
-    const ra = raC.map(v => v / n), tv = A.marks.avn.map(v => v * HE.K), rv = [P[3*rn], P[3*rn+1], P[3*rn+2]];
-    const top = [P[3*svc], P[3*svc+1] + 25, P[3*svc+2]];
-    const rvl = smooth([top, [P[3*svc], P[3*svc+1], P[3*svc+2]], ra, [tv[0] + 4, tv[1] - 6, tv[2] + 10], [(tv[0] + rv[0]) / 2, (tv[1] + rv[1]) / 2, (tv[2] + rv[2]) / 2 + 6], rv], 3);
-    line(rvl, [(LT ? 0.28 : 0.45), (LT ? 0.47 : 0.6), (LT ? 0.5 : 0.62)], 1.6); pts.push(...rv); col.push(...PAL.cream); sz.push(4.6);
+    // down the SVC, through the RA cavity, across the tricuspid valve, then through the RV cavity to the chosen site
+    const VR = venousRoute(), rv = [P[3*rn], P[3*rn+1], P[3*rn+2]], lerp = (a, b, f) => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * f);
+    const inRA = lerp(VR.ra, VR.tv, 0.45), inRV = lerp(lerp(VR.tv, rv, 0.5), VR.rvCav, 0.5);
+    const rvl = smooth([VR.svcTop, VR.junction, inRA, VR.tv, inRV, rv], 3);
+    (G.leadPath = G.leadPath || {}).rv = rvl; line(rvl, [(LT ? 0.28 : 0.45), (LT ? 0.47 : 0.6), (LT ? 0.5 : 0.62)], 1.6); pts.push(...rv); col.push(...PAL.cream); sz.push(4.6);
   }
   const p = new Float32Array(pts), c = new Float32Array(col), s = new Float32Array(sz);
   for (const [b, d] of [[G.lead.p, p], [G.lead.c, c], [G.lead.s, s]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
@@ -1990,8 +2015,8 @@ async function labSuggest() {
   const key = JSON.stringify([S.scen, S.lab.av, S.lab.rv]); if (S.lab.sugKey === key) return; S.lab.sugKey = key;
   const box = $('#lab-sug'); box.innerHTML = '<div class="wait">…</div>';
   const e0 = toEngine(S.scen); if (S.scen.rhythm === 'chb') Object.assign(e0, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e0.blocks, { AVN3: 1 }) });
-  const tV = ATR_SENSE + S.lab.av, g = labGeo(), intr = intrinsicSources(e0), res = [];
-  const actOnly = pace => { const p = HE.baseParams(S.H, e0); if (['focal', 'vt', 'chb'].includes(e0.rhythm)) p.cv[S.H.CL.AVN] = 0; p.sources = (intr || []).concat(pace); return HE.solve(S.H, p); };
+  const tV = ATRIAL_LEAD ? ATR_SENSE + S.lab.av : 0, g = labGeo(), intr = ATRIAL_LEAD ? intrinsicSources(e0) : [], res = [];
+  const actOnly = pace => { const p = HE.baseParams(S.H, e0); if (!ATRIAL_LEAD || ['focal', 'vt', 'chb'].includes(e0.rhythm)) p.cv[S.H.CL.AVN] = 0; p.sources = (intr || []).concat(pace); return HE.solve(S.H, p); };
   let n = 0;
   for (const [v] of VEINS) for (const [pl] of POLES) for (const m of ['biv', 'lv']) {
     const lv = g.nodes[v][pl], pace = m === 'biv' ? [[g.rv[S.lab.rv] ?? g.rvApex, tV], [lv, tV]] : [[lv, tV]];
