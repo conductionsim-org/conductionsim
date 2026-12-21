@@ -1695,9 +1695,11 @@ function frame(now) {
 function bindUI() {
   bindBpm();
   $('#btn-play').onclick = () => { S.playing = !S.playing; syncPlay(); };
-  const SPD = [0.03, 0.06, 0.12, 0.25, 0.5, 1]; let si = 2;
-  const setSp = () => { S.speed = SPD[si]; $('#btn-spd').textContent = SPD[si] + '×'; };
-  S.speed = SPD[si];
+  // playback speed: slow motion (to follow the activation wave) or real time (the heart beats at the set rate)
+  const SLOW = 0.12, spd = $('#btn-spd');
+  const setSp = v => { S.speed = v; const rt = v === 1; spd.textContent = rt ? '1×' : SLOW + '×'; spd.classList.toggle('on', rt);
+    spd.setAttribute('aria-label', rt ? 'Playback speed: real time. Switch to slow motion' : 'Playback speed: slow motion. Switch to real time'); };
+  spd.onclick = () => setSp(S.speed === 1 ? SLOW : 1); setSp(SLOW);
   document.addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range') return; if (e.target.type === 'range') return;
     if (e.code === 'Escape') closePops();
     if (e.code === 'Space') { e.preventDefault(); S.playing = !S.playing; syncPlay(); }

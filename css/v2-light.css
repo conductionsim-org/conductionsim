@@ -266,3 +266,7 @@ a{color:#1f6c75}
 #bpm input:active::-webkit-slider-thumb,#bpm input:focus-visible::-webkit-slider-thumb{transform:scale(1.25)}
 @media (min-width:821px) and (max-width:1180px){#bpm{width:min(400px,calc(100vw - min(380px,40vw) - 120px))}}
 @media (max-width:820px){#bpm{width:100%;min-width:0;height:40px;margin-bottom:2px;padding:0 10px}#bpm input{height:40px}#bpm input::-webkit-slider-thumb{width:24px;height:24px;margin-top:-10.5px}#bpm input::-moz-range-thumb{width:24px;height:24px}}
+/* playback speed toggle, beside play/pause: slow motion or real time */
+#btn-spd{flex:none;width:52px;border:0;border-right:1px solid rgba(1,93,103,.14);background:none;color:var(--mu);font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
+#btn-spd:hover{background:rgba(1,93,103,.06)}#btn-spd.on{color:var(--ui);font-weight:600}
+@media (max-width:820px){#btn-spd{width:48px}}
