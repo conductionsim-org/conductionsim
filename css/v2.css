@@ -250,3 +250,18 @@ a{color:#d5e4e6}
 .topr .pill,#vis-tog{color:color-mix(in srgb,var(--tx) 64%,transparent);border-color:color-mix(in srgb,var(--ln2) 60%,transparent);transition:color .15s,border-color .15s}
 .topr .pill[aria-pressed=true],#vis-tog[aria-expanded=true]{color:color-mix(in srgb,var(--tx) 82%,transparent);border-color:color-mix(in srgb,var(--ui-on) 70%,transparent)}
 .topr .pill:hover,#vis-tog:hover,.topr .pill:focus-visible,#vis-tog:focus-visible{color:var(--tx);border-color:var(--ln2)}
+/* heart-rate slider above the rhythm bar: no box, just the value and a thin track; a tall hit area for touch */
+#bpm{display:flex;align-items:center;gap:0;width:min(400px,calc(100vw - 2 * min(380px,40vw) - 130px));min-width:250px;height:34px;margin-bottom:4px;padding:0 6px;font-variant-numeric:tabular-nums}
+#bpm[hidden]{display:none}
+#bpm output{min-width:30px;text-align:right;font-size:15px;font-weight:500;color:var(--tx)}
+#bpm .u{margin:0 12px 0 5px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+#bpm input{flex:1;min-width:0;height:34px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y;--f:20%}
+#bpm input:focus{outline:none}
+#bpm input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,#87e4db var(--f),rgba(255,255,255,.16) var(--f))}
+#bpm input::-moz-range-track{height:3px;border-radius:2px;background:rgba(255,255,255,.16)}
+#bpm input::-moz-range-progress{height:3px;border-radius:2px;background:#87e4db}
+#bpm input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7.5px;border-radius:50%;border:0;background:rgba(240,245,246,.95);box-shadow:0 0 0 4px rgba(135,228,219,.16),0 1px 4px rgba(0,0,0,.4);transition:transform .12s}
+#bpm input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;border:0;background:rgba(240,245,246,.95);box-shadow:0 0 0 4px rgba(135,228,219,.16),0 1px 4px rgba(0,0,0,.4)}
+#bpm input:active::-webkit-slider-thumb,#bpm input:focus-visible::-webkit-slider-thumb{transform:scale(1.25)}
+@media (min-width:821px) and (max-width:1180px){#bpm{width:min(400px,calc(100vw - min(380px,40vw) - 120px))}}
+@media (max-width:820px){#bpm{width:100%;min-width:0;height:40px;margin-bottom:2px;padding:0 10px}#bpm input{height:40px}#bpm input::-webkit-slider-thumb{width:24px;height:24px;margin-top:-10.5px}#bpm input::-moz-range-thumb{width:24px;height:24px}}

@@ -641,7 +641,7 @@ function runScenario(sc, opt) {
   if (!opt.keepTimeline || !S.timeline) buildTimeline();
   else if (!S.rec) buildTimeline();
   S.simMs = performance.now() - t0;
-  drawStrip(); drawCompare(); labUpdate(); updateLegend(); if (S.cv.open) cvBuild();
+  drawStrip(); drawCompare(); labUpdate(); updateLegend(); if (S.cv.open) cvBuild(); syncBpm();
 }
 
 
@@ -1678,6 +1678,7 @@ function frame(now) {
 }
 
 function bindUI() {
+  bindBpm();
   $('#btn-play').onclick = () => { S.playing = !S.playing; syncPlay(); };
   const SPD = [0.03, 0.06, 0.12, 0.25, 0.5, 1]; let si = 2;
   const setSp = () => { S.speed = SPD[si]; $('#btn-spd').textContent = SPD[si] + '×'; };
@@ -1759,6 +1760,42 @@ function buildPicker() {
 }
 function syncPick() { const v = $('#sel-demo').value; document.querySelectorAll('#pick-menu .opt').forEach(b => b.classList.toggle('on', b.dataset.v === v)); const o = $('#sel-demo').selectedOptions[0]; if (v && o) setPick(o.textContent); }
 function setPick(t) { $('#pick-name').textContent = t; }
+
+// ---------------------------------------------------------------- heart-rate slider (modeled rhythms only: a recording
+// keeps the rate it was recorded at). It sets the ventricular rate; rhythms timed by the atria (2nd-degree block) or a
+// flutter circuit scale those instead, so the conduction pattern stays the same. QT follows the rate (toEngine).
+const BPM_MIN = 30, BPM_MAX = 220;
+function scenRate(sc) {
+  if (!sc) return 70;
+  if (sc.rhythm === 'afl' && !sc.ratios) return 60000 / ((sc.flutterCL || 220) * (sc.ratio || 2));
+  return sc.hr || 70;
+}
+function scenWithRate(sc, hr) {
+  const o = Object.assign({}, sc), f = hr / scenRate(sc);
+  if (['wenck', 'mobitz2', 'avb2'].includes(sc.rhythm)) o.atrialRate = (sc.atrialRate || 80) * f;
+  if (sc.rhythm === 'afl') o.flutterCL = Math.max(150, Math.min(400, (sc.flutterCL || 220) / f));
+  o.hr = hr; return o;
+}
+function syncBpm() {
+  const box = $('#bpm'); if (!box) return; box.hidden = !!S.rec || !S.scen;
+  if (box.hidden || S.bpmDrag) return;
+  const v = Math.round(scenRate(S.scen)); $('#bpm-in').value = Math.max(BPM_MIN, Math.min(BPM_MAX, v)); $('#bpm-val').textContent = v;
+  paintBpm();
+}
+function paintBpm() { const i = $('#bpm-in'); i.style.setProperty('--f', ((i.value - BPM_MIN) / (BPM_MAX - BPM_MIN) * 100) + '%'); }
+function bindBpm() {
+  const inp = $('#bpm-in'); if (!inp) return; let pend = null, busy = false;
+  const apply = () => {
+    if (busy || pend == null || !S.scen || S.rec) return; const hr = pend; pend = null; busy = true;
+    const frac = S.timeline ? S.t / S.timeline.dur : 0, sc = scenWithRate(S.scen, hr);
+    if (S.ectopic) S.ectopic.prev = scenWithRate(S.ectopic.prev, hr);
+    runScenario(sc, { keepTimeline: true, fromPick: !!S.ectopic }); buildTimeline(); drawStrip();
+    if (S.timeline) S.t = frac * S.timeline.dur;
+    busy = false; if (pend != null) requestAnimationFrame(apply);
+  };
+  inp.addEventListener('input', () => { S.bpmDrag = true; $('#bpm-val').textContent = inp.value; paintBpm(); pend = +inp.value; requestAnimationFrame(apply); });
+  inp.addEventListener('change', () => { S.bpmDrag = false; pend = +inp.value; apply(); syncBpm(); });
+}
 
 function applyPanel() { const sc = scenarioFromPanel(); const keep = !!S.rec; runScenario(sc, { keepTimeline: keep, fromPick: !!S.ectopic }); if (!keep) buildTimeline(); drawStrip(); }
 function stepBeat(d) { const TL = S.timeline; if (!TL) return; const v = S.sim ? S.sim.vmin / 1000 : 0; const starts = TL.onsets.map(o => o - v - 0.02); let k = starts.findIndex(s => s > S.t + 1e-3); if (d > 0) S.t = k >= 0 ? starts[k] : starts[0]; else { k = (k < 0 ? starts.length : k) - 2; S.t = Math.max(0, starts[Math.max(0, k)]); } S.playing = false; syncPlay(); }
