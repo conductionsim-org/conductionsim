@@ -245,7 +245,8 @@ a{color:#d5e4e6}
   #maps.open .vis,body.sheet #maps.open .vis{display:grid}
   #maps{gap:6px;z-index:11}
 }
-/* the top buttons and Layers sit back a little; full strength on hover or focus */
-.topr .pill,#vis-tog{opacity:.72;transition:opacity .15s}
-.topr .pill:hover,#vis-tog:hover,.topr .pill:focus-visible,#vis-tog:focus-visible{opacity:1}
-.topr .pill[aria-pressed=true],#vis-tog[aria-expanded=true]{opacity:.86}
+/* the top buttons and Layers sit back a little: softer text and outline (the glass behind them unchanged); full
+   strength on hover or focus */
+.topr .pill,#vis-tog{color:color-mix(in srgb,var(--tx) 64%,transparent);border-color:color-mix(in srgb,var(--ln2) 60%,transparent);transition:color .15s,border-color .15s}
+.topr .pill[aria-pressed=true],#vis-tog[aria-expanded=true]{color:color-mix(in srgb,var(--tx) 82%,transparent);border-color:color-mix(in srgb,var(--ui-on) 70%,transparent)}
+.topr .pill:hover,#vis-tog:hover,.topr .pill:focus-visible,#vis-tog:focus-visible{color:var(--tx);border-color:var(--ln2)}
