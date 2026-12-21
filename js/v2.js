@@ -164,13 +164,13 @@ function initGL() {
     const pa = [cp[3*a], cp[3*a+1], cp[3*a+2]], pb = [cp[3*b], cp[3*b+1], cp[3*b+2]];
     const L = Math.hypot(pb[0]-pa[0], pb[1]-pa[1], pb[2]-pa[2]);
     const step = cl >= 8 && cl !== 10 ? 0.9 : 0.55; const n = Math.max(1, Math.ceil(L / step));
-    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0]+(pb[0]-pa[0])*f, pa[1]+(pb[1]-pa[1])*f, pa[2]+(pb[2]-pa[2])*f); node.push(f < 0.5 ? a : b); size.push(cl >= 8 && cl !== 10 ? 1.1 : (cl === 1 ? 5.0 : 2.3)); cls.push(cl); }
+    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0]+(pb[0]-pa[0])*f, pa[1]+(pb[1]-pa[1])*f, pa[2]+(pb[2]-pa[2])*f); node.push(f < 0.5 ? a : b); size.push(cl >= 8 && cl !== 10 ? 0.9 : (cl === 1 ? 4.2 : 1.9)); cls.push(cl); }
   }
   // fast atrial pathways and nodes (SA)
   for (let k = 0; k < A.fast.length; k += 3) { const a = A.fast[k], b = A.fast[k + 1], pa = fpos(a), pb = fpos(b);
     const L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]), n = Math.max(1, Math.round(L / 1.6));
-    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f, pa[2] + (pb[2] - pa[2]) * f); node.push(-1 - (f < 0.5 ? a : b)); size.push(FAST_SIZE[A.fast[k + 2]] || 1.8); cls.push(FAST_CLS[A.fast[k + 2]] || 21); } }
-  pts.push(H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]); node.push(-1 - A.sa); size.push(5.5); cls.push(22);
+    for (let q = 0; q < n; q++) { const f = q / n; pts.push(pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f, pa[2] + (pb[2] - pa[2]) * f); node.push(-1 - (f < 0.5 ? a : b)); size.push(FAST_SIZE[A.fast[k + 2]] || 1.5); cls.push(FAST_CLS[A.fast[k + 2]] || 21); } }
+  pts.push(H.pos[3*A.sa], H.pos[3*A.sa+1], H.pos[3*A.sa+2]); node.push(-1 - A.sa); size.push(4.6); cls.push(22);
   const nP = node.length, ord = [...Array(nP).keys()].sort((a, b) => ((cls[a] === 8 || cls[a] === 9) ? 1 : 0) - ((cls[b] === 8 || cls[b] === 9) ? 1 : 0));
   const P2 = new Float32Array(nP * 3), S2 = new Float32Array(nP), N2 = [], C2 = [];
   ord.forEach((o, k) => { P2[3*k] = pts[3*o]; P2[3*k+1] = pts[3*o+1]; P2[3*k+2] = pts[3*o+2]; S2[k] = size[o]; N2.push(node[o]); C2.push(cls[o]); });
@@ -322,7 +322,7 @@ function condColor(i, tau, atrial, out, o) {
 }
 // atrial preferential pathways (asset kinds, Tretter et al. 2026): 1 Bachmann, 2 terminal crest, 3 precaval band,
 // 4 slow pathway (vestibule / isthmus), 5 fast pathway (superior rim -> buttress), 6 posterior interatrial route, 8 pectinates
-const FAST_CLS = { 1: 20, 2: 21, 3: 21, 4: 24, 5: 23, 6: 25, 8: 21 }, FAST_SIZE = { 8: 1.1, 6: 1.4 };
+const FAST_CLS = { 1: 20, 2: 21, 3: 21, 4: 24, 5: 23, 6: 25, 8: 21 }, FAST_SIZE = { 8: 0.9, 6: 1.15 };
 const CS_COL = LT ? { 1: [0.06, 0.34, 0.37], 2: [0.004, 0.365, 0.404], 3: [0.08, 0.4, 0.44], 4: [0, 0.5, 0.53], 5: [0, 0.55, 0.58], 6: [0.05, 0.6, 0.62], 7: [0, 0.52, 0.55], 8: [0.1, 0.38, 0.42], 9: [0.05, 0.58, 0.6], 10: [0.08, 0.4, 0.44], 20: [0.12, 0.42, 0.46], 21: [0.18, 0.47, 0.5], 22: [0.12, 0.42, 0.46], 23: [0.2, 0.5, 0.53], 24: [0.06, 0.34, 0.37], 25: [0.16, 0.45, 0.48] } : { 1: [0.85, 0.97, 0.82], 2: [0.93, 1, 0.9], 3: [0.79, 0.94, 0.757], 4: [0.1, 0.75, 0.78], 5: [0.2, 0.8, 0.82], 6: [0.35, 0.86, 0.84], 7: [0.25, 0.82, 0.82], 8: [0.82, 0.96, 0.78], 9: [0.45, 0.88, 0.85], 10: [0.79, 0.94, 0.757], 20: [0.95, 1, 0.95], 21: [0.88, 0.97, 0.9], 22: [0.95, 1, 0.97], 23: [0.75, 0.95, 0.85], 24: [0.85, 0.97, 0.82], 25: [0.9, 0.98, 0.92] }; // right-sided paths Pistachio, left-sided Kelly/Mint
 
 // ---------------------------------------------------------------- time mapping
