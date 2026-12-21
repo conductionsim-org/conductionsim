@@ -11,7 +11,7 @@ const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null,
   showCS: true, showPurk: true, transp: true, labels: false, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null,
   refSim: null, cond: null,
   lab: { open: false, vein: 'pl', pole: 'M2', rv: 'apex', mode: 'off', av: 120, vv: 0, geo: null, sug: null, sugKey: '' } };
-window.__S = S; window.__G = () => G;
+window.__S = S; window.__G = () => G; window.__L = () => ({ labGeo, venousRoute, lowRAFocus, VEINS, POLES });
 
 // ---------------------------------------------------------------- assets
 async function loadAssets() {
@@ -1893,39 +1893,85 @@ function updateLegend() {
 // ================================================================ Lead Lab
 // LV veins as positions around the LV short axis (u: 0 = inferoseptal ... 5 = anteroseptal, through the free wall,
 // the course of the coronary sinus and great cardiac vein), poles of a quadripolar lead by apico-basal level (zn, 0 apex .. 100 base)
-const VEINS = [['mcv', 'Middle', 0.5], ['pl', 'Posterolateral', 2.0], ['lat', 'Lateral', 2.5], ['al', 'Anterolateral', 3.0], ['aiv', 'Anterior', 4.5]];
+// Coronary venous anatomy (Singh et al., JACC 2005; Alkhouli et al., JACC Intv 2022). The coronary sinus lies in the
+// left atrioventricular groove, roof against the left atrium, and drains into the posteromedial right atrium; the
+// valve of Vieussens / vein of Marshall, where the CS becomes the great cardiac vein, lies ~38 mm (median; IQR
+// 29-45) from the ostium. The venous ring from the CS ostium (origin of the middle cardiac vein) to the anterior
+// interventricular vein divides into three equal segments, posterior, lateral and anterior; the long axis into basal,
+// mid and apical thirds. Each vein is set by where it leaves the ring (s: 0 = CS ostium ... 1 = AIV) and runs down
+// the LV base to apex at that position. MCV in the posterior and AIV in the anterior interventricular groove; the
+// left posterior (posterolateral) vein drains mostly into the GCV, just past the valve of Vieussens, from the
+// posterior segment; the left marginal vein from the middle of the lateral segment; the anterolateral vein from the
+// start of the anterior segment.
+const VEINS = [['mcv', 'Middle', 0], ['pl', 'Posterolateral', 0.3], ['lat', 'Lateral', 0.5], ['al', 'Anterolateral', 0.7], ['aiv', 'Anterior', 1]];
+const CS_VV_MM = 38;     // CS ostium -> valve of Vieussens (CS / GCV junction), cadaveric median (Alkhouli 2022)
+const VEN_SEG = s => s < 1 / 3 ? 'posterior' : s < 2 / 3 ? 'lateral' : 'anterior';
+const LONG_SEG = zn => zn < 100 / 3 ? 'apical' : zn < 200 / 3 ? 'mid' : 'basal';
 const POLES = [['D1', 30], ['M2', 44], ['M3', 58], ['P4', 72]];
 const VNAME = Object.fromEntries(VEINS.map(v => [v[0], v[1]]));
 // RV lead sites: the apex, the RV side of the septum at three levels (zn), and the outflow tract
 const RV_SITES = [['apex', 'Apex'], ['lsep', 'Low septum', 25], ['msep', 'Mid septum', 50], ['hsep', 'High septum', 75], ['rvot', 'RVOT']];
 function labGeo() {
   if (S.lab.geo) return S.lab.geo;
-  const H = S.H, A = H.A, P = H.pos, N = H.N;
+  const H = S.H, A = H.A, P = H.pos, N = H.N, V = G.P, sn = A.snode;
   const cen = f => { const c = [0, 0, 0]; let n = 0; for (let i = 0; i < N; i++) if (f(i)) { c[0] += P[3*i]; c[1] += P[3*i+1]; c[2] += P[3*i+2]; n++; } return n ? c.map(v => v / n) : null; };
   const isLV = i => A.typ[i] <= 3 && A.seg[i] >= 1 && A.seg[i] <= 17;
   const base = cen(i => isLV(i) && A.zn[i] > 88), apex = cen(i => isLV(i) && A.zn[i] < 8); if (!base || !apex) return null;
   const ax = norm(sub(base, apex)); let e1 = norm(sub([0, 0, 1], ax.map(v => v * ax[2]))); const e2 = cross(ax, e1);
-  const ang = i => { const d = sub([P[3*i], P[3*i+1], P[3*i+2]], apex); return Math.atan2(dot(d, e2), dot(d, e1)); };
-  const rad = i => { const d = sub([P[3*i], P[3*i+1], P[3*i+2]], apex), h = dot(d, ax); return Math.hypot(...sub(d, ax.map(v => v * h))); };
-  // mean angle of each mid-ventricular ring segment, in the order the coronary sinus meets them, unwrapped
-  const segAng = s => { let x = 0, y = 0; for (let i = 0; i < N; i++) if (A.typ[i] <= 3 && A.seg[i] === s && A.trans[i] < 30) { const a = ang(i); x += Math.cos(a); y += Math.sin(a); } return Math.atan2(y, x); };
-  const ring = [9, 10, 11, 12, 7, 8].map(segAng); for (let k = 1; k < ring.length; k++) { while (ring[k] - ring[k - 1] > Math.PI) ring[k] -= 2 * Math.PI; while (ring[k] - ring[k - 1] < -Math.PI) ring[k] += 2 * Math.PI; }
-  const uTh = u => { const k = Math.max(0, Math.min(4, Math.floor(u))), f = u - k; return ring[k] + (ring[k + 1] - ring[k]) * f; };
-  const cand = []; for (let i = 0; i < N; i++) if (isLV(i) && A.trans[i] <= 22) cand.push(i);
-  const cA = cand.map(ang), cR = cand.map(rad);
-  const at = (u, zn) => { const th = uTh(u); let bi = cand[0], bd = Infinity;
-    for (let k = 0; k < cand.length; k++) { let d = Math.abs(cA[k] - th) % (2 * Math.PI); if (d > Math.PI) d = 2 * Math.PI - d; const q = (d * cR[k]) ** 2 + ((A.zn[cand[k]] - zn) * 0.9) ** 2; if (q < bd) { bd = q; bi = cand[k]; } } return bi; };
-  // surface point just outside a node, along the short-axis radius
-  const out = (i, mm) => { const p = [P[3*i], P[3*i+1], P[3*i+2]], d = sub(p, apex), h = dot(d, ax), r = norm(sub(d, ax.map(v => v * h))); return [p[0] + r[0] * mm, p[1] + r[1] * mm, p[2] + r[2] * mm]; };
+  const angP = p => { const d = sub(p, apex); return Math.atan2(dot(d, e2), dot(d, e1)); };
+  const radP = p => { const d = sub(p, apex), h = dot(d, ax); return Math.hypot(...sub(d, ax.map(v => v * h))); };
+  const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+  // outer (epicardial) surface: surface-mesh vertices on ventricular nodes, and on atrial nodes
+  const vS = [], aS = []; for (let v = 0; v < G.nv; v++) { const i = sn[v]; if (i < 0 || i >= N) continue; (A.typ[i] <= 3 ? vS : aS).push(v); }
+  const vp = v => [V[3*v], V[3*v+1], V[3*v+2]];
+  const vA = vS.map(v => angP(vp(v))), vR = vS.map(v => radP(vp(v))), vZ = vS.map(v => A.zn[sn[v]]);
+  // interventricular grooves: the two ends of the LV free wall's arc on the surface (mid-ventricle), the posterior one
+  // on the inferior side (segment 9-10), the anterior one by segments 7-8
+  const segAng = sg => { let x = 0, y = 0; for (let i = 0; i < N; i++) if (A.typ[i] <= 3 && A.seg[i] === sg && A.trans[i] < 30) { const a = angP([P[3*i], P[3*i+1], P[3*i+2]]); x += Math.cos(a); y += Math.sin(a); } return Math.atan2(y, x); };
+  const lat = segAng(11) * 0.5 + segAng(12) * 0.5, inf = segAng(10);
+  const fw = []; vS.forEach((v, k) => { if (A.typ[sn[v]] === 1 && vZ[k] > 30 && vZ[k] < 75) fw.push(wrap(vA[k] - lat)); }); fw.sort((x, y) => x - y);
+  const lo = fw[Math.floor(fw.length * 0.01)], hi = fw[Math.floor(fw.length * 0.99)], postSide = wrap(inf - lat) < 0;
+  const thPost = lat + (postSide ? lo : hi), thAnt = lat + (postSide ? hi : lo);
+  const thOf = s => thPost + (thAnt - thPost) * s;           // ring parameter -> angle (before arc-length correction)
+  // outermost ventricular surface point near angle th and level zn (the epicardium where a vein runs)
+  const surf = (th, zn) => { let best = -1, br = -1;
+    for (const w of [4, 7, 12]) { for (let k = 0; k < vS.length; k++) { if (Math.abs(vZ[k] - zn) > 3.5) continue; const d = Math.abs(wrap(vA[k] - th)) * vR[k]; if (d < w && vR[k] - d * 0.3 > br) { br = vR[k] - d * 0.3; best = k; } } if (best >= 0) break; }
+    return best < 0 ? null : vS[best]; };
+  const outV = (v, mm) => { const p = vp(v), d = sub(p, apex), h = dot(d, ax), r = norm(sub(d, ax.map(q => q * h))); return [p[0] + r[0] * mm, p[1] + r[1] * mm, p[2] + r[2] * mm]; };
+  // AV groove at angle th: the top of the ventricular surface there, its nearest atrial surface point, the vein between
+  // them and slightly proud of the wall (the CS sits in epicardial fat)
+  const grooveAt = th => { let best = -1, bz = -1; for (let k = 0; k < vS.length; k++) { const d = Math.abs(wrap(vA[k] - th)) * vR[k]; if (d < 5 && vZ[k] > bz) { bz = vZ[k]; best = k; } }
+    if (best < 0) return null; const top = vp(vS[best]); let ab = null, ad = Infinity; for (const v of aS) { const q = vp(v), d = Math.hypot(...sub(q, top)); if (d < ad) { ad = d; ab = q; } }
+    const m = ab && ad < 14 ? [0, 1, 2].map(j => top[j] * 0.6 + ab[j] * 0.4) : top; const d = sub(m, apex), h = dot(d, ax), r = norm(sub(d, ax.map(q => q * h)));
+    return [0, 1, 2].map(j => m[j] + r[j] * 2.5); };
+  let ring = []; for (let k = 0; k <= 60; k++) { const q = grooveAt(thOf(k / 60)); if (q) ring.push(q); }
+  for (let r = 0; r < 4; r++) ring = ring.map((p, k) => k === 0 || k === ring.length - 1 ? p : [0, 1, 2].map(j => (ring[k - 1][j] + 2 * p[j] + ring[k + 1][j]) / 4));
+  const cum = [0]; for (let k = 1; k < ring.length; k++) cum.push(cum[k - 1] + Math.hypot(...sub(ring[k], ring[k - 1])));
+  const ringLen = cum[cum.length - 1];
+  // arc-length parameter -> ring point / angle (Singh's equal segments are equal lengths of the ring)
+  const ringAt = s => { const t = s * ringLen; let k = 1; while (k < cum.length - 1 && cum[k] < t) k++; const f = (t - cum[k - 1]) / Math.max(1e-6, cum[k] - cum[k - 1]); return [0, 1, 2].map(j => ring[k - 1][j] + (ring[k][j] - ring[k - 1][j]) * Math.min(1, Math.max(0, f))); };
+  const ringTh = s => angP(ringAt(s));
+  // coronary-sinus ostium: in the right atrium at the crux, i.e. the RA wall node nearest the ring's posterior end
+  const crux = ring[0]; let os = -1, od = Infinity; for (let i = 0; i < N; i++) if (A.typ[i] === 4) { const d = Math.hypot(P[3*i] - crux[0], P[3*i+1] - crux[1], P[3*i+2] - crux[2]); if (d < od) { od = d; os = i; } }
+  // each vein: its takeoff on the ring, then down the wall at that angle; poles = the myocardial node under each electrode
+  const veins = {}, nodes = {};
+  for (const [v, , s0] of VEINS) { const th = ringTh(s0), path = [], at = {};
+    for (let z = 92; z >= 22; z -= 3) { const w = surf(th, z); if (w != null) path.push(outV(w, 2.2)); }
+    nodes[v] = {}; for (const [pl, zn] of POLES) { const w = surf(th, zn); let i = w != null ? sn[w] : -1;
+      if (i < 0 || A.typ[i] > 3 || !(A.typ[i] === 1 || A.typ[i] === 3)) { const q = w != null ? vp(w) : ringAt(s0); let b = -1, bd = Infinity; for (let j = 0; j < N; j++) if ((A.typ[j] === 1 || A.typ[j] === 3) && A.seg[j] >= 1 && A.seg[j] <= 17) { const d = Math.hypot(P[3*j] - q[0], P[3*j+1] - q[1], P[3*j+2] - q[2]); if (d < bd) { bd = d; b = j; } } i = b; }
+      nodes[v][pl] = i; at[pl] = w != null ? outV(w, 2.4) : [P[3*i], P[3*i+1], P[3*i+2]]; }
+    veins[v] = { s: s0, th, path, poles: at, seg: VEN_SEG(Math.min(0.999, s0)) }; }
+  // distance along the ring from the ostium to the valve of Vieussens, as a ring parameter
+  const sVV = Math.min(1, (CS_VV_MM - Math.hypot(...sub([P[3*os], P[3*os+1], P[3*os+2]], ring[0]))) / ringLen);
+  // RV lead sites
   let rvApex = -1, rz = 1e9; for (let i = 0; i < N; i++) if (A.seg[i] === 22 && A.endo[i] && A.zn[i] < rz) { rz = A.zn[i]; rvApex = i; }
   if (rvApex < 0) for (let i = 0; i < N; i++) if (A.typ[i] === 2 && A.zn[i] < rz) { rz = A.zn[i]; rvApex = i; }
-  const nodes = {}; for (const [v, , u] of VEINS) { nodes[v] = {}; for (const [pl, zn] of POLES) nodes[v][pl] = at(u, zn); }
   // RV-side septal surface (septal nodes on the RV endocardium): the node nearest the middle of a band at each level
   const nearC = (f) => { const c = cen(f); if (!c) return -1; let b = -1, bd = Infinity; for (let i = 0; i < N; i++) if (f(i)) { const d = (P[3*i] - c[0]) ** 2 + (P[3*i+1] - c[1]) ** 2 + (P[3*i+2] - c[2]) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
   const rv = { apex: rvApex };
   for (const [k, , zn] of RV_SITES) if (zn != null) { const n = nearC(i => A.typ[i] === 3 && A.endo[i] === 2 && Math.abs(A.zn[i] - zn) < 6); rv[k] = n >= 0 ? n : rvApex; }
   { const n = nearC(i => A.seg[i] === 23 && A.endo[i] === 2); rv.rvot = n >= 0 ? n : rvApex; }
-  return (S.lab.geo = { at, out, uTh, rvApex, rv, nodes, apex, ax });
+  return (S.lab.geo = { rvApex, rv, nodes, veins, ring, ringAt, ringLen, sVV, os, apex, ax });
 }
 // transvenous route shared by both leads, from the model's own anatomy: down the superior vena cava (the centre line
 // of the vessel mesh just above the right atrium), into the RA cavity; and the tricuspid valve, the middle of the ring
@@ -1954,20 +2000,21 @@ function poleNode(v, pl) { return labGeo().nodes[v][pl]; }
 function buildLeadGeom() {
   const L = S.lab; if (L.mode === 'off' || !S.H) { G.lead.n = 0; return; }
   const g = labGeo(), H = S.H, A = H.A, P = H.pos, pts = [], col = [], sz = []; G.leadPath = {};
-  const vu = VEINS.find(v => v[0] === L.vein)[2];
   const line = (poly, c, s) => { for (let k = 1; k < poly.length; k++) { const a = poly[k - 1], b = poly[k], n = Math.max(1, Math.ceil(Math.hypot(...sub(b, a)) / 0.8));
     for (let q = 0; q < n; q++) { const f = q / n; pts.push(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); col.push(...c); sz.push(s); } } };
   const smooth = (poly, it) => { let q = poly; for (let r = 0; r < it; r++) q = q.map((p, k) => k === 0 || k === q.length - 1 ? p : [0, 1, 2].map(j => (q[k - 1][j] + 2 * p[j] + q[k + 1][j]) / 4)); return q; };
   // CS lead
   if (L.mode !== 'rv') {
-  const VR = venousRoute(), os = lowRAFocus(), osP = [P[3*os], P[3*os+1], P[3*os+2]];
-  // down the SVC, across the RA cavity to the coronary-sinus ostium (low, posterior, by the septum), then round the groove
+  const VR = venousRoute(), osP = [P[3*g.os], P[3*g.os+1], P[3*g.os+2]], vn = g.veins[L.vein];
+  // down the SVC, across the RA cavity to the coronary-sinus ostium (posteromedial RA, at the crux), along the CS and
+  // great cardiac vein in the AV groove to the vein's takeoff, then down the vein toward the apex
   const poly = [VR.svcTop, VR.junction, [0, 1, 2].map(k => VR.ra[k] * 0.6 + osP[k] * 0.4), osP];
-  for (let u = 0.2; u <= vu + 1e-6; u += 0.12) poly.push(g.out(g.at(u, 92), 2.2));
-  for (let z = 88; z >= 24; z -= 4) poly.push(g.out(g.at(vu, z), 2.2));
-  const csl = smooth(poly, 4); G.leadPath = { cs: csl }; line(csl, [0.55, 0.52, 0.47], 1.6);
+  for (let s = 0; s <= vn.s + 1e-6; s += 0.025) poly.push(g.ringAt(s));
+  if (vn.s > 0) poly.push(g.ringAt(vn.s));
+  poly.push(...vn.path.slice(1));
+  const csl = smooth(poly, 3); G.leadPath = { cs: csl }; line(csl, [0.55, 0.52, 0.47], 1.6);
   // electrodes; the pacing cathode bright
-  for (const [pl] of POLES) { const p = g.out(g.nodes[L.vein][pl], 2.4), on = pl === L.pole; pts.push(...p); col.push(...(on ? PAL.cream : [0.78, 0.74, 0.66])); sz.push(on ? 4.6 : 3.0); }
+  for (const [pl] of POLES) { const p = vn.poles[pl], on = pl === L.pole; pts.push(...p); col.push(...(on ? PAL.cream : [0.78, 0.74, 0.66])); sz.push(on ? 4.6 : 3.0); }
   }
   if (L.mode === 'biv' || L.mode === 'rv') {
     const rn = g.rv[L.rv] ?? g.rvApex;
@@ -2004,6 +2051,9 @@ function syncLabUI() {
   const L = S.lab;
   document.querySelectorAll('#lab-vein button').forEach(b => b.classList.toggle('on', b.dataset.v === L.vein));
   document.querySelectorAll('#lab-pole button').forEach(b => b.classList.toggle('on', b.dataset.v === L.pole));
+  // Singh's segmental name for each electrode (venous segment x long-axis third), as a tooltip
+  { const vn = S.H && labGeo() && labGeo().veins[L.vein]; if (vn) { document.querySelectorAll('#lab-pole button').forEach(b => { const z = (POLES.find(q => q[0] === b.dataset.v) || [])[1]; b.title = `${LONG_SEG(z)}-${vn.seg} LV`; });
+    document.querySelectorAll('#lab-vein button').forEach(b => { const w = labGeo().veins[b.dataset.v]; if (w) b.title = `${w.seg} segment`; }); } }
   document.querySelectorAll('#lab-rv button').forEach(b => b.classList.toggle('on', b.dataset.v === L.rv));
   document.querySelectorAll('#lab-mode button').forEach(b => b.classList.toggle('on', b.dataset.v === L.mode));
   $('#lab-av').value = L.av; $('#lab-av-v').textContent = L.av + ' ms'; $('#lab-vv').value = L.vv; $('#lab-vv-v').textContent = (L.vv > 0 ? 'LV ' : L.vv < 0 ? 'RV ' : '') + Math.abs(L.vv) + ' ms';
