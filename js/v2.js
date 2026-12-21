@@ -504,6 +504,9 @@ function draw() {
     const m = C.MVP; const x = m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], y = m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], w = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
     const X = (x / w * 0.5 + 0.5) * C.w, Y = (-y / w * 0.5 + 0.5) * C.h; if (w <= 0 || X < -40 || X > C.w + 40 || Y < -40 || Y > C.h + 40) { el.style.display = 'none'; return; }
     el.style.display = 'block'; el.style.left = X + 'px'; el.style.top = Y + 'px'; });
+  if (G.venEls && G.venLab) G.venLab.forEach(([, p], k) => { const el = G.venEls[k]; if (!el) return; if (!S.lab.open || !S.labels) { el.style.display = 'none'; return; }
+    const m = C.MVP, x = m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], y = m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], w = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
+    if (w <= 0) { el.style.display = 'none'; return; } el.style.display = 'block'; el.style.left = ((x / w * 0.5 + 0.5) * C.w) + 'px'; el.style.top = ((-y / w * 0.5 + 0.5) * C.h) + 'px'; });
   if (G.axEls) G.axLab.forEach(([p], k) => { const el = G.axEls[k]; if (!el) return; if (!(S.cv.open && S.cv.inHeart)) { el.style.display = 'none'; return; }
     const m = C.MVP; const x = m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], y = m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], w = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
     if (w <= 0) { el.style.display = 'none'; return; } el.style.display = 'block'; el.style.left = ((x / w * 0.5 + 0.5) * C.w) + 'px'; el.style.top = ((-y / w * 0.5 + 0.5) * C.h) + 'px'; });
@@ -2008,7 +2011,22 @@ function labGeo() {
   const nearC = (f) => { const c = cen(f); if (!c) return -1; let b = -1, bd = Infinity; for (let i = 0; i < N; i++) if (f(i)) { const d = (P[3*i] - c[0]) ** 2 + (P[3*i+1] - c[1]) ** 2 + (P[3*i+2] - c[2]) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
   const rv = { apex: rvApex };
   for (const [k, , zn] of RV_SITES) if (zn != null) { const n = nearC(i => A.typ[i] === 3 && A.endo[i] === 2 && Math.abs(A.zn[i] - zn) < 6); rv[k] = n >= 0 ? n : rvApex; }
-  return (S.lab.geo = { rvApex, rv, nodes, veins, ring, ringAt, ringLen, sVV, os, apex, ax });
+  // the coronary venous tree for display (venogram-style, colour per vein as in CRT teaching): CS from the ostium to the
+  // valve of Vieussens, great cardiac vein on to the anterior interventricular groove, and each branch from its takeoff
+  // down the wall (middle cardiac vein and AIV to near the apex)
+  const branch = (s0, zEnd) => { const th = ringTh(s0); let raw = [ringAt(s0)]; for (let z = 92; z >= zEnd; z -= 2) { const w = surf(th, z); if (w != null) raw.push(outV(w, 1.8)); }
+    for (let r = 0; r < 3; r++) raw = raw.map((p, k) => k === 0 || k === raw.length - 1 ? p : [0, 1, 2].map(j => (raw[k - 1][j] + 2 * p[j] + raw[k + 1][j]) / 4)); return raw; };
+  const span = (a, b) => { const o = []; for (let q = a; q <= b + 1e-6; q += 0.01) o.push(ringAt(Math.min(b, q))); return o; };
+  const tree = [
+    { n: 'Coronary sinus', c: [0.62, 0.6, 0.95], w: 3.6, pts: [[P[3*os], P[3*os+1], P[3*os+2]], ...span(0, sVV)] },
+    { n: 'Great cardiac vein', c: [0.98, 0.6, 0.22], w: 2.9, pts: span(sVV, 1) },
+    { n: 'Middle cardiac vein', c: [0.95, 0.27, 0.22], w: 2.3, pts: branch(0, 10) },
+    { n: 'Posterior vein', c: [0.98, 0.88, 0.3], w: 1.9, pts: branch(0.15, 24) },
+    { n: 'Posterolateral vein', c: [0.3, 0.78, 0.38], w: 2.0, pts: veins.pl ? [ringAt(veins.pl.s), ...branch(veins.pl.s, 22).slice(1)] : [] },
+    { n: 'Lateral vein', c: [0.72, 0.4, 0.92], w: 2.0, pts: branch(0.5, 22) },
+    { n: 'Anterolateral vein', c: [0.25, 0.82, 0.85], w: 1.9, pts: branch(0.7, 24) },
+    { n: 'Anterior interventricular vein', c: [0.25, 0.48, 0.98], w: 2.3, pts: branch(1, 10) } ];
+  return (S.lab.geo = { rvApex, rv, nodes, veins, ring, ringAt, ringLen, sVV, os, apex, ax, tree });
 }
 // transvenous route shared by both leads, from the model's own anatomy: down the superior vena cava (the centre line
 // of the vessel mesh just above the right atrium), into the RA cavity; and the tricuspid valve, the middle of the ring
@@ -2035,8 +2053,18 @@ function poleNode(v, pl) { return labGeo().nodes[v][pl]; }
 // lead bodies as point sprites: CS lead from the coronary-sinus ostium round the AV groove and down the vein; RV lead
 // from the SVC through the right atrium to the RV apex
 function buildLeadGeom() {
-  const L = S.lab; if (L.mode === 'off' || !S.H) { G.lead.n = 0; return; }
+  const L = S.lab; if ((L.mode === 'off' && !L.open) || !S.H) { G.lead.n = 0; G.venLab = null; if (S.H) syncVenLabels(); return; }
   const g = labGeo(), H = S.H, A = H.A, P = H.pos, pts = [], col = [], sz = []; G.leadPath = {};
+  // coronary venous tree (behind the leads), with its labels
+  G.venLab = null;
+  if (L.open && g.tree) { G.venLab = [];
+    for (const t of g.tree) { const q = t.pts; if (q.length < 2) continue; const c = LT ? t.c.map(v => v * 0.8) : t.c;
+      for (let k = 1; k < q.length; k++) { const a = q[k - 1], b = q[k], n = Math.max(1, Math.ceil(Math.hypot(...sub(b, a)) / 0.6)), f0 = k / q.length;
+        for (let j = 0; j < n; j++) { const f = j / n; pts.push(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); col.push(...c); sz.push(t.w * (1 - 0.45 * f0)); } }
+      G.venLab.push([t.n, q[Math.floor(q.length * 0.55)], c]); } }
+  if (L.mode === 'off') { const p = new Float32Array(pts), c = new Float32Array(col), s = new Float32Array(sz);
+    for (const [b, d] of [[G.lead.p, p], [G.lead.c, c], [G.lead.s, s]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
+    G.lead.n = sz.length; syncVenLabels(); return; }
   const line = (poly, c, s) => { for (let k = 1; k < poly.length; k++) { const a = poly[k - 1], b = poly[k], n = Math.max(1, Math.ceil(Math.hypot(...sub(b, a)) / 0.8));
     for (let q = 0; q < n; q++) { const f = q / n; pts.push(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f); col.push(...c); sz.push(s); } } };
   const smooth = (poly, it) => { let q = poly; for (let r = 0; r < it; r++) q = q.map((p, k) => k === 0 || k === q.length - 1 ? p : [0, 1, 2].map(j => (q[k - 1][j] + 2 * p[j] + q[k + 1][j]) / 4)); return q; };
@@ -2063,7 +2091,14 @@ function buildLeadGeom() {
   }
   const p = new Float32Array(pts), c = new Float32Array(col), s = new Float32Array(sz);
   for (const [b, d] of [[G.lead.p, p], [G.lead.c, c], [G.lead.s, s]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
-  G.lead.n = sz.length;
+  G.lead.n = sz.length; syncVenLabels();
+}
+// DOM labels for the venous tree, placed each frame in draw()
+function syncVenLabels() {
+  const lg = $('#lab-ven'); if (lg) lg.innerHTML = (G.venLab || []).map(([t, , c]) => `<span><i style="background:rgb(${c.map(v => Math.round(v * 255)).join(',')})"></i>${t.replace(' interventricular', ' interventric.').replace(' vein', '')}</span>`).join('');
+  const box = $('#labels'); (G.venEls || []).forEach(e => e.remove()); G.venEls = [];
+  if (!G.venLab) return;
+  G.venEls = G.venLab.map(([t, , c]) => { const d = document.createElement('div'); d.className = 'lab vlab'; d.textContent = t; d.style.borderLeftColor = `rgb(${c.map(v => Math.round(v * 255)).join(',')})`; box.appendChild(d); return d; });
 }
 // metrics for a simulation's activation field
 function actMetrics(at) {
