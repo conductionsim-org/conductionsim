@@ -1278,13 +1278,13 @@ async function loadSample(name, label) {
   const r = await fetch('samples/' + name + '.png'); const blob = await r.blob();
   const bmp = await createImageBitmap(blob);
   const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
-  S.rowOverride = null; S.img = c; S.sampleName = label;
+  S.rowOverride = null; S.img = c; S.sampleName = label; S.sampleKey = name;
   if (window.EKGShare && !S.restoring) S.srcT = EKGShare.save({ kind: 'sample', name, label });
   analyseImage();
 }
 async function handleFile(file) {
   if (!consentOK() && !(await askConsent())) { setStatus('Upload cancelled.'); return; }
-  S.sampleName = null; traceNetReady();
+  S.sampleName = null; S.sampleKey = null; traceNetReady();
   setStatus('Reading ' + file.name + ' …');
   let canvas;
   try {
@@ -1352,6 +1352,8 @@ async function analyseImage(opts) {
     } catch (e) { console.warn('TraceNet reading failed', e); }
   }
   S.dig = D; S.pList = null;
+  // a sample with known P waves (the reader misses some): measure again with them, as the P-wave editor would
+  const kp = S.sampleKey && SAMPLE_P[S.sampleKey]; if (kp && m.ok) { const m3 = DG.measure(D, { pOverride: kp }); if (m3.ok) { m = m3; S.pList = kp.slice(); } }
   $('#sel-layout').dataset.auto = D.layout;
   if (!m.ok) { setStatus('Could not find usable lead traces — adjust layout / rows (drag the blue row lines) and re-analyse.', true); drawOverlay(); return; }
   S.meas = m;
@@ -1736,7 +1738,9 @@ function setMode(m) { S.mode = m; document.querySelectorAll('#maps-seg button').
 
 // ---------------------------------------------------------------- EKG picker: upload + every stored example
 const SAMPLES = [['ptbxl-08277-sinus', 'Sinus rhythm'], ['ptbxl-19859-avb1', 'First-degree AV block'], ['ptbxl-01222-wenckebach', 'Mobitz I (Wenckebach)'], ['ptbxl-10994-pac', 'Premature atrial complex'],
-  ['ptbxl-00172-rbbb', 'Right bundle branch block'], ['ptbxl-00618-lbbb', 'Left bundle branch block'], ['ptbxl-00018-flutter', 'Atrial flutter'], ['ptbxl-19974-af-lbbb', 'Atrial fibrillation with LBBB'], ['vt', 'Ventricular tachycardia (synthetic)']];
+  ['ptbxl-00172-rbbb', 'Right bundle branch block'], ['ptbxl-00618-lbbb', 'Left bundle branch block'], ['ptbxl-00018-flutter', 'Atrial flutter'], ['ptbxl-19974-af-lbbb', 'Atrial fibrillation with LBBB'], ['vt', 'Ventricular tachycardia (synthetic)'], ['litfl-lpfb', 'Left posterior fascicular block']];
+// P-wave onsets (s, on the image's time base) for samples whose small P waves the reader misses
+const SAMPLE_P = { 'litfl-lpfb': [0.734, 1.874, 2.892, 4.024, 5.126, 6.202, 7.28, 8.338] };
 const MOD_ORDER = ['normal', 'avb1', 'wenck', 'mobitz2', 'avb2', 'chb', 'lbbb', 'rbbb', 'lafb', 'er', 'af', 'afl', 'aflv', 'eat', 'avnrt', 'vt_rvot', 'vt_apex', 'vt_inf'];
 // the picker shows one example of each kind of rhythm, grouped; the modeled version where there is one (clean, and the
 // heart shows exactly what makes the tracing). The other samples and variants stay loadable (links, saved settings) but
@@ -1745,7 +1749,7 @@ const PICK_GROUPS = [['Normal', ['normal']],
   ['Bradyarrhythmias', ['avb1', 'wenck', 'mobitz2', 'avb2', 'chb']],
   ['Supraventricular arrhythmias', ['sample:ptbxl-10994-pac', 'af', 'afl', 'eat', 'avnrt']],
   ['Ventricular arrhythmias', ['vt_rvot', 'vt_apex']],
-  ['Other', ['rbbb', 'lbbb', 'lafb', 'er']]];
+  ['Other', ['rbbb', 'lbbb', 'lafb', 'sample:litfl-lpfb', 'er']]];
 function buildPicker() {
   const sel = $('#sel-demo'); sel.innerHTML = '<option value=""></option>';
   const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
