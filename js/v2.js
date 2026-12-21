@@ -228,7 +228,8 @@ function cameraMats() {
   // module sheet), and size it to that space. With Waves open the rhythm bar and 12-lead strip sit on top of the sheet.
   if (w <= 820) {
     const B = document.body, sh = document.querySelector('#curves:not([hidden]),#lab:not([hidden]),#waves:not([hidden])'), sH = sh ? sh.offsetHeight : 0;
-    const wv = !!(sh && sh.id === 'waves'), card = $('#ekg-card'), cH = card && !card.hidden ? card.offsetHeight : 0;
+    const wv = !!(sh && (sh.id === 'waves' || sh.classList.contains('min'))),   // the rhythm bar rides on Waves or a minimised sheet
+      card = $('#ekg-card'), cH = card && !card.hidden ? card.offsetHeight : 0;
     B.classList.toggle('sheet-wv', wv);
     if (G.lay !== sH + '|' + cH) { G.lay = sH + '|' + cH; B.style.setProperty('--sh', sH + 'px'); B.style.setProperty('--ch', cH + 'px'); }
     const bar = $('#ekg-pick'), top = 50;
@@ -1711,7 +1712,14 @@ function bindUI() {
   $('#lead-chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.oneLead = b.dataset.l; document.querySelectorAll('#lead-chips button').forEach(x => x.classList.toggle('on', x === b)); drawCompare(); };
   // lab
   // modules: Waves, Curves and Lead Lab show one at a time; the same button again turns it off
-  for (const [k, b, x] of [['waves', '#wv-btn', '#wv-x'], ['curves', '#cv-btn', '#cv-x'], ['lab', '#lab-btn', '#lab-x']]) { $(b).onclick = () => setModule(k); $(x).onclick = () => { if (curModule() === k) setModule(k); }; }
+  // the ✕ closes a panel; on phones it minimises the sheet to its title bar instead (tap the bar to open it again)
+  for (const [k, b, x] of [['waves', '#wv-btn', '#wv-x'], ['curves', '#cv-btn', '#cv-x'], ['lab', '#lab-btn', '#lab-x']]) {
+    const sheet = $('#' + k), hd = sheet.querySelector('.lab-h');
+    $(b).onclick = () => setModule(k);
+    $(x).onclick = e => { e.stopPropagation(); if (PHONE.matches) minSheet(sheet, !sheet.classList.contains('min')); else if (curModule() === k) setModule(k); };
+    hd.onclick = () => { if (sheet.classList.contains('min')) minSheet(sheet, false); };
+  }
+  syncMinBtns(); PHONE.addEventListener ? PHONE.addEventListener('change', syncMinBtns) : PHONE.addListener(syncMinBtns);
   bindLab(); bindCurves();
   window.addEventListener('resize', () => { drawStrip(); drawCompare(); drawOverlay(); });
   if (window.ResizeObserver) { let rq = 0; new ResizeObserver(() => { cancelAnimationFrame(rq); rq = requestAnimationFrame(() => { drawCompare(); drawStrip(); if (!$('#src').hidden) drawOverlay(); }); }).observe($('.cmpw')); }
@@ -2218,19 +2226,26 @@ function cvHeartFrame() {
   ribUpload(G.rib.arrow, A); G.rib.cur = i < 0 ? 1e9 : i;
 }
 function bindCurves() {
-  $('#cv-sel').innerHTML = `<button data-s="frank">Frank's</button><button data-s="g:aVF">aVF group</button><button data-s="g:V2">V2 group</button><span class="br"></span>` + CV_PAIRS.map(p => p ? `<button data-s="${p[0]}|${p[1]}"${S.cv.sel.includes(p[0] + '|' + p[1]) ? ' class="on"' : ''}>${p[0]}×${p[1]}</button>` : '<span class="br"></span>').join('');
+  $('#cv-sel').innerHTML = `<button data-s="frank" class="fr">Frank's</button><button data-s="g:aVF" class="gp">aVF group</button><button data-s="g:V2" class="gp">V2 group</button><span class="br"></span>` + CV_PAIRS.map(p => p ? `<button data-s="${p[0]}|${p[1]}"${S.cv.sel.includes(p[0] + '|' + p[1]) ? ' class="on"' : ''}>${p[0]}×${p[1]}</button>` : '<span class="br"></span>').join('');
   // every button toggles on its own, so any mix (or none) can be shown together
   $('#cv-sel').onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.s, cur = S.cv.sel;
     S.cv.sel = cur.includes(v) ? cur.filter(x => x !== v) : cur.concat(v);
     document.querySelectorAll('#cv-sel button').forEach(x => x.classList.toggle('on', S.cv.sel.includes(x.dataset.s))); cvGeom(); cvPanels(); };
+  $('#cv-none').onclick = () => { S.cv.sel = []; document.querySelectorAll('#cv-sel button').forEach(x => x.classList.remove('on')); cvGeom(); cvPanels(); };
   $('#cv-win').onclick = e => { const b = e.target.closest('button'); if (!b) return; const w = b.dataset.w; S.cv.win[w] = !S.cv.win[w]; if (!Object.values(S.cv.win).some(Boolean)) S.cv.win[w] = true; b.classList.toggle('on', S.cv.win[w]); cvGeom(); };
-  $('#cv-heart').onchange = e => { S.cv.inHeart = e.target.checked; };
+  // the curves are always drawn in the heart (S.cv.inHeart stays true)
 }
+const PHONE = matchMedia('(max-width:820px)');
+function minSheet(sheet, on) { sheet.classList.toggle('min', on); syncMinBtns(); if (!on && sheet.id === 'curves') cvDraw(); }
+function syncMinBtns() { for (const id of ['waves', 'curves', 'lab']) { const sh = $('#' + id), b = sh.querySelector('.lab-h .ic'), m = sh.classList.contains('min');
+  if (!PHONE.matches && m) sh.classList.remove('min');
+  b.textContent = PHONE.matches ? (m ? '⌃' : '⌄') : '✕'; b.setAttribute('aria-label', PHONE.matches ? (m ? 'Expand' : 'Minimize') : 'Close'); } }
 function syncTopr() { $('.topr').classList.toggle('row', !!curModule()); document.body.classList.toggle('sheet', !!curModule()); }
 function curModule() { return S.lab.open ? 'lab' : S.cv.open ? 'curves' : S.wvOpen ? 'waves' : null; }
 // one module at a time: whatever is showing is turned off first (its display undone), then the new one, unless it was the same
 function setModule(k) {
   const cur = curModule(), next = k === cur ? null : k;
+  for (const id of ['waves', 'curves', 'lab']) $('#' + id).classList.remove('min'); syncMinBtns();
   if (cur === 'lab') labOpen(false); else if (cur === 'curves') cvOpen(false); else if (cur === 'waves') wvOpen(false);
   if (next === 'lab') labOpen(true); else if (next === 'curves') cvOpen(true); else if (next === 'waves') wvOpen(true);
   syncTopr();

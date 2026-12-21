@@ -227,3 +227,12 @@ a{color:#1f6c75}
 }
 /* phones, Curves or Lead Lab open: the rhythm bar and 12-lead strip (which would sit behind the sheet) are tucked away */
 @media (max-width:820px){body.sheet:not(.sheet-wv) #ekg-pick,body.sheet:not(.sheet-wv) #ekg-card:not(.big){visibility:hidden}}
+
+/* Curves choices in four kinds: lead pairs (teal), Frank's (lavender), the groups (green), Deselect All (muted red) */
+#cv-sel button.fr{color:#5b46a3;border-color:rgba(106,82,179,.35)}#cv-sel button.fr.on{border-color:#6a52b3;background:rgba(106,82,179,.12);color:#3f2d82}
+#cv-sel button.gp{color:#3f7a33;border-color:rgba(63,122,51,.35)}#cv-sel button.gp.on{border-color:#3f7a33;background:rgba(63,122,51,.12);color:#2c5a23}
+.cvrow{justify-content:flex-start;gap:8px}
+.desel{background:rgba(180,68,62,.05);border:1px solid rgba(180,68,62,.4);border-radius:7px;padding:4px 9px;font-size:12px;color:#b4443e;cursor:pointer}
+.desel:hover{border-color:#b4443e;background:rgba(180,68,62,.1)}
+/* phones: a minimised sheet keeps only its title bar */
+@media (max-width:820px){#waves.min>:not(.lab-h),#curves.min>:not(.lab-h),#lab.min>:not(.lab-h){display:none}.min .lab-h{margin-bottom:0;cursor:pointer}.lab-h .ic{font-size:16px;padding:2px 8px}}
