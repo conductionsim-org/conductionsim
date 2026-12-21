@@ -2021,9 +2021,9 @@ function labGeo() {
   const branch = (s0, zEnd) => { const th = ringTh(s0); let raw = [ringAt(s0)]; for (let z = 92; z >= zEnd; z -= 2) { const w = surf(th, z); if (w != null) raw.push(outV(w, 1.8)); }
     for (let r = 0; r < 3; r++) raw = raw.map((p, k) => k === 0 || k === raw.length - 1 ? p : [0, 1, 2].map(j => (raw[k - 1][j] + 2 * p[j] + raw[k + 1][j]) / 4)); return raw; };
   const span = (a, b) => { const o = []; for (let q = a; q <= b + 1e-6; q += 0.01) o.push(ringAt(Math.min(b, q))); return o; };
-  // two colours only: the veins offered as lead sites (and the CS / great cardiac vein the lead travels through) blue-green,
+  // two colours only: the veins offered as lead sites (and the CS / great cardiac vein the lead travels through) yellow, which stands out,
   // the rest dark blue-grey
-  const ACC = [0.18, 0.72, 0.68], OFF = [0.3, 0.36, 0.44];
+  const ACC = [1, 0.84, 0.25], OFF = [0.3, 0.36, 0.44];
   const tree = [
     { n: 'Coronary sinus', c: ACC, w: 3.6, pts: [[P[3*os], P[3*os+1], P[3*os+2]], ...span(0, sVV)] },
     { n: 'Great cardiac vein', c: ACC, w: 2.9, pts: span(sVV, 1) },
