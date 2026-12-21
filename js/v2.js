@@ -1908,7 +1908,7 @@ const CS_VV_MM = 38;     // CS ostium -> valve of Vieussens (CS / GCV junction),
 const VEN_SEG = s => s < 1 / 3 ? 'posterior' : s < 2 / 3 ? 'lateral' : 'anterior';
 const LONG_SEG = zn => zn < 100 / 3 ? 'apical' : zn < 200 / 3 ? 'mid' : 'basal';
 // quadripolar LV lead electrodes, mm from the tip (D1) along the lead: Abbott Quartet 1458Q, rings at 20, 30 and 47 mm
-// (D1-M2 20, M2-M3 10, M3-P4 17). The tip sits at the junction of the apical and mid thirds of the LV (zn LV_TIP_ZN)
+// (D1-M2 20, M2-M3 10, M3-P4 17; Shetty et al., Europace 2011). The tip sits at the junction of the apical and mid thirds of the LV (zn LV_TIP_ZN)
 const POLES = [['D1', 0], ['M2', 20], ['M3', 30], ['P4', 47]];
 const LV_TIP_ZN = 30;
 const VNAME = Object.fromEntries(VEINS.map(v => [v[0], v[1]]));
