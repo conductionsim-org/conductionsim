@@ -1706,6 +1706,9 @@ function bindUI() {
   $('#t-lab').onchange = e => { S.labels = e.target.checked; };
   $('#t-tor').onchange = e => { S.showTorso = e.target.checked; }; $('#t-ekg').onchange = e => { $('#ekg-card').hidden = !e.target.checked; if (e.target.checked) requestAnimationFrame(drawCompare); }; $('#t-elec').onchange = e => { S.showElec = e.target.checked; };
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop') && !e.target.closest('#pick-btn')) closePops(); });
+  // phones: the display checkboxes fold into a Layers button (tap to open; tap elsewhere to close)
+  $('#vis-tog').onclick = () => { const m = $('#maps'), on = !m.classList.contains('open'); m.classList.toggle('open', on); $('#vis-tog').setAttribute('aria-expanded', on); };
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#maps')) { $('#maps').classList.remove('open'); $('#vis-tog').setAttribute('aria-expanded', false); } });
   // EKG card
   $('#card-x').onclick = () => { const c = $('#ekg-card'), big = !c.classList.contains('big'); c.classList.toggle('big', big); $('#src').hidden = !(big && S.img); $('#card-x').textContent = big ? '⤡' : '⤢'; requestAnimationFrame(() => { drawCompare(); drawOverlay(); }); };
   // phone: which lead the single-lead card shows
