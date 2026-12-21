@@ -10,8 +10,8 @@
 <link rel="canonical" href="https://conductionsim.org/">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="ConductionSim — 12-lead EKG to 3D cardiac conduction"><meta property="og:description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim">
-<link rel="stylesheet" href="css/v2.css">
-<link rel="stylesheet" href="css/v2-light.css" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="css/v2.css?v=9f91da1b">
+<link rel="stylesheet" href="css/v2-light.css?v=9f91da1b" media="(prefers-color-scheme: light)">
 </head>
 <body>
 <div id="loading"><div class="pulse"></div></div>
@@ -55,12 +55,12 @@
   <!-- shown with every module -->
   <button id="vis-tog" class="pill" aria-expanded="false">Layers</button>
   <div class="vis">
-    <label><input id="t-cs" type="checkbox" checked> Conduction system</label>
-    <label><input id="t-purk" type="checkbox" checked> Purkinje fibers</label>
-    <label><input id="t-tor" type="checkbox"> Torso</label>
-    <label><input id="t-elec" type="checkbox"> Electrodes</label>
-    <label><input id="t-lab" type="checkbox"> Labels</label>
-    <label><input id="t-ekg" type="checkbox" checked> Surface EKG</label>
+    <label><input id="t-cs" type="checkbox" autocomplete="off" checked> Conduction system</label>
+    <label><input id="t-purk" type="checkbox" autocomplete="off" checked> Purkinje fibers</label>
+    <label><input id="t-tor" type="checkbox" autocomplete="off"> Torso</label>
+    <label><input id="t-elec" type="checkbox" autocomplete="off"> Electrodes</label>
+    <label><input id="t-lab" type="checkbox" autocomplete="off"> Labels</label>
+    <label><input id="t-ekg" type="checkbox" autocomplete="off" checked> Surface EKG</label>
   </div>
   <div id="legend" hidden><canvas id="legend-c" width="14" height="150"></canvas><div class="lv"><span id="lg-hi"></span><span id="lg-mid"></span><span id="lg-lo"></span></div><div id="lg-key"></div></div>
 </div>
@@ -74,7 +74,7 @@
     <div class="row">
       <select id="sel-layout" title="Layout"><option value="auto">auto</option><option>3x4</option><option>3x4+1</option><option>3x4+2</option><option>3x4+3</option><option>6x2</option><option>12x1</option></select>
       <select id="sel-speed" title="Paper speed"><option value="25">25 mm/s</option><option value="50">50 mm/s</option></select>
-      <label><input id="chk-trace" type="checkbox" checked> traces</label>
+      <label><input id="chk-trace" type="checkbox" autocomplete="off" checked> traces</label>
       <button class="btn" id="btn-reanalyse">Re-analyse</button>
       <button class="btn" id="btn-pedit" aria-pressed="false" disabled>P waves</button><button class="btn" id="btn-pauto" hidden>Auto P</button><span id="p-sum"></span>
     </div>
@@ -130,13 +130,13 @@
     <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
   </div>
 </div>
-<script src="js/engine.js"></script>
-<script src="js/digitizer.js"></script>
-<script src="js/tracenet.js"></script>
-<script src="js/interpret.js"></script>
-<script src="js/ekgshare.js"></script>
-<script src="js/vcgmath.js"></script>
-<script src="assets/torso.js"></script>
-<script src="js/v2.js"></script>
+<script src="js/engine.js?v=9f91da1b"></script>
+<script src="js/digitizer.js?v=9f91da1b"></script>
+<script src="js/tracenet.js?v=9f91da1b"></script>
+<script src="js/interpret.js?v=9f91da1b"></script>
+<script src="js/ekgshare.js?v=9f91da1b"></script>
+<script src="js/vcgmath.js?v=9f91da1b"></script>
+<script src="assets/torso.js?v=9f91da1b"></script>
+<script src="js/v2.js?v=9f91da1b"></script>
 </body>
 </html>

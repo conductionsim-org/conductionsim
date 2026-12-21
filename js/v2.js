@@ -457,13 +457,14 @@ function draw() {
   } else { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.mesh.i); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.drawElements(gl.TRIANGLES, G.mesh.n_i, gl.UNSIGNED_SHORT, 0); }
   gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
   { const l = gl.getAttribLocation(progMesh, 'g'); if (l >= 0) gl.disableVertexAttribArray(l); }
-  if (S.showCS) {   // conduction system drawn over the translucent wall, slightly blended
+  if (S.showCS || S.showPurk) {   // conduction system over the translucent wall; the main system (bundles, atrial
+    // pathways) and the Purkinje fibres each follow their own box (Purkinje points are stored last, from csMainN on)
     gl.useProgram(progPts);
     gl.uniformMatrix4fv(gl.getUniformLocation(progPts, 'mvp'), false, C.MVP);
     gl.uniform1f(gl.getUniformLocation(progPts, 'scale'), C.h * C.dpr * 0.8 / 0.62);
     gl.uniform1f(gl.getUniformLocation(progPts, 'round'), 1);
     attr(progPts, 'p', G.cs.p, 3); attr(progPts, 'c', G.cs.c, 3); attr(progPts, 's', G.cs.s, 1);
-    gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.POINTS, 0, S.showPurk ? G.cs.n : G.csMainN || G.cs.n); gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.DEPTH_TEST); const m0 = G.csMainN || G.cs.n; if (S.showCS) gl.drawArrays(gl.POINTS, 0, m0); if (S.showPurk && G.cs.n > m0) gl.drawArrays(gl.POINTS, m0, G.cs.n - m0); gl.enable(gl.DEPTH_TEST);
     if (G.lead.n) { attr(progPts, 'p', G.lead.p, 3); attr(progPts, 'c', G.lead.c, 3); attr(progPts, 's', G.lead.s, 1); gl.drawArrays(gl.POINTS, 0, G.lead.n); }
   }
   if (S.cv.open && S.cv.inHeart && G.rib && (G.rib.tube.cnt || G.rib.axes.cnt)) {   // orthogonal curves and the heart vector, inside the ventricles
@@ -1730,6 +1731,9 @@ function bindUI() {
   document.querySelectorAll('#maps-seg button').forEach(b => b.onclick = () => setMode(b.dataset.m));
   $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
   $('#t-lab').onchange = e => { S.labels = e.target.checked; };
+  // every display box starts from the page's own state (browsers can restore a box's old tick on reload)
+  $('#t-cs').checked = !!S.showCS; $('#t-purk').checked = !!S.showPurk; $('#t-tor').checked = !!S.showTorso; $('#t-elec').checked = !!S.showElec;
+  $('#t-lab').checked = !!S.labels; $('#t-ekg').checked = !$('#ekg-card').hidden;
   $('#t-tor').onchange = e => { S.showTorso = e.target.checked; }; $('#t-ekg').onchange = e => { $('#ekg-card').hidden = !e.target.checked; if (e.target.checked) requestAnimationFrame(drawCompare); }; $('#t-elec').onchange = e => { S.showElec = e.target.checked; };
   document.addEventListener('pointerdown', e => { if (!e.target.closest('.pop') && !e.target.closest('#pick-btn')) closePops(); });
   // phones: the display checkboxes fold into a Layers button (tap to open; tap elsewhere to close)
