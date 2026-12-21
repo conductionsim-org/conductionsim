@@ -1907,7 +1907,10 @@ const VEINS = [['mcv', 'Middle', 0], ['pl', 'Posterolateral', 0.3], ['lat', 'Lat
 const CS_VV_MM = 38;     // CS ostium -> valve of Vieussens (CS / GCV junction), cadaveric median (Alkhouli 2022)
 const VEN_SEG = s => s < 1 / 3 ? 'posterior' : s < 2 / 3 ? 'lateral' : 'anterior';
 const LONG_SEG = zn => zn < 100 / 3 ? 'apical' : zn < 200 / 3 ? 'mid' : 'basal';
-const POLES = [['D1', 30], ['M2', 44], ['M3', 58], ['P4', 72]];
+// quadripolar LV lead electrodes, mm from the tip (D1) along the lead: Abbott Quartet 1458Q, rings at 20, 30 and 47 mm
+// (D1-M2 20, M2-M3 10, M3-P4 17). The tip sits at the junction of the apical and mid thirds of the LV (zn LV_TIP_ZN)
+const POLES = [['D1', 0], ['M2', 20], ['M3', 30], ['P4', 47]];
+const LV_TIP_ZN = 30;
 const VNAME = Object.fromEntries(VEINS.map(v => [v[0], v[1]]));
 // RV lead sites: the apex, the RV side of the septum at three levels (zn), and the outflow tract
 const RV_SITES = [['apex', 'Apex'], ['lsep', 'Low septum', 25], ['msep', 'Mid septum', 50], ['hsep', 'High septum', 75], ['rvot', 'RVOT']];
@@ -1956,10 +1959,15 @@ function labGeo() {
   // each vein: its takeoff on the ring, then down the wall at that angle; poles = the myocardial node under each electrode
   const veins = {}, nodes = {};
   for (const [v, , s0] of VEINS) { const th = ringTh(s0), path = [], at = {};
-    for (let z = 92; z >= 22; z -= 3) { const w = surf(th, z); if (w != null) path.push(outV(w, 2.2)); }
-    nodes[v] = {}; for (const [pl, zn] of POLES) { const w = surf(th, zn); let i = w != null ? sn[w] : -1;
-      if (i < 0 || A.typ[i] > 3 || !(A.typ[i] === 1 || A.typ[i] === 3)) { const q = w != null ? vp(w) : ringAt(s0); let b = -1, bd = Infinity; for (let j = 0; j < N; j++) if ((A.typ[j] === 1 || A.typ[j] === 3) && A.seg[j] >= 1 && A.seg[j] <= 17) { const d = Math.hypot(P[3*j] - q[0], P[3*j+1] - q[1], P[3*j+2] - q[2]); if (d < bd) { bd = d; b = j; } } i = b; }
-      nodes[v][pl] = i; at[pl] = w != null ? outV(w, 2.4) : [P[3*i], P[3*i+1], P[3*i+2]]; }
+    // the vein from the groove down to the tip level, smoothed (the lead lies in it)
+    let raw = []; for (let z = 92; z >= LV_TIP_ZN - 0.01; z -= 2) { const w = surf(th, z); if (w != null) raw.push(outV(w, 2.2)); }
+    for (let r = 0; r < 3; r++) raw = raw.map((p, k) => k === 0 || k === raw.length - 1 ? p : [0, 1, 2].map(j => (raw[k - 1][j] + 2 * p[j] + raw[k + 1][j]) / 4));
+    path.push(...raw);
+    // electrodes by distance back up the vein from the tip
+    const back = mm => { let left = mm; for (let k = raw.length - 1; k > 0; k--) { const a = raw[k], b = raw[k - 1], L = Math.hypot(...sub(b, a)); if (L >= left) return [0, 1, 2].map(j => a[j] + (b[j] - a[j]) * left / L); left -= L; } return raw[0]; };
+    nodes[v] = {}; for (const [pl, mm] of POLES) { const q = back(mm); let i = -1, bd = Infinity;
+      for (let j = 0; j < N; j++) if ((A.typ[j] === 1 || A.typ[j] === 3) && A.seg[j] >= 1 && A.seg[j] <= 17) { const d = Math.hypot(P[3*j] - q[0], P[3*j+1] - q[1], P[3*j+2] - q[2]); if (d < bd) { bd = d; i = j; } }
+      nodes[v][pl] = i; at[pl] = q; }
     veins[v] = { s: s0, th, path, poles: at, seg: VEN_SEG(Math.min(0.999, s0)) }; }
   // distance along the ring from the ostium to the valve of Vieussens, as a ring parameter
   const sVV = Math.min(1, (CS_VV_MM - Math.hypot(...sub([P[3*os], P[3*os+1], P[3*os+2]], ring[0]))) / ringLen);
@@ -2052,7 +2060,7 @@ function syncLabUI() {
   document.querySelectorAll('#lab-vein button').forEach(b => b.classList.toggle('on', b.dataset.v === L.vein));
   document.querySelectorAll('#lab-pole button').forEach(b => b.classList.toggle('on', b.dataset.v === L.pole));
   // Singh's segmental name for each electrode (venous segment x long-axis third), as a tooltip
-  { const vn = S.H && labGeo() && labGeo().veins[L.vein]; if (vn) { document.querySelectorAll('#lab-pole button').forEach(b => { const z = (POLES.find(q => q[0] === b.dataset.v) || [])[1]; b.title = `${LONG_SEG(z)}-${vn.seg} LV`; });
+  { const vn = S.H && labGeo() && labGeo().veins[L.vein]; if (vn) { document.querySelectorAll('#lab-pole button').forEach(b => { const z = S.H.A.zn[labGeo().nodes[L.vein][b.dataset.v]]; b.title = `${LONG_SEG(z)}-${vn.seg} LV`; });
     document.querySelectorAll('#lab-vein button').forEach(b => { const w = labGeo().veins[b.dataset.v]; if (w) b.title = `${w.seg} segment`; }); } }
   document.querySelectorAll('#lab-rv button').forEach(b => b.classList.toggle('on', b.dataset.v === L.rv));
   document.querySelectorAll('#lab-mode button').forEach(b => b.classList.toggle('on', b.dataset.v === L.mode));
