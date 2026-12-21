@@ -233,7 +233,7 @@ function cameraMats() {
     B.classList.toggle('sheet-wv', wv);
     if (G.lay !== sH + '|' + cH) { G.lay = sH + '|' + cH; B.style.setProperty('--sh', sH + 'px'); B.style.setProperty('--ch', cH + 'px'); }
     const bar = $('#ekg-pick'), top = 50;
-    let bot = h; if (sH > 40 && !wv) bot = h - sH; else if (bar) bot = Math.min(bot, bar.getBoundingClientRect().top);   // Curves / Lead Lab: the bar is tucked away
+    let bot = h; if (sH > 40 && !wv) bot = Math.min(h, sh.getBoundingClientRect().top); else if (bar) bot = Math.min(bot, bar.getBoundingClientRect().top);   // measured on screen: iOS Safari's canvas can run under its toolbar   // Curves / Lead Lab: the bar is tucked away
     bot -= 6; const free = Math.max(0.22, (bot - top) / h);
     lift = 1 - (top + bot) / h - 0.06;   // NDC height of the middle of the free space (the target sits a little below the heart's centre)
     fit = Math.max(asp < 0.9 ? Math.min(2.2, 0.8 / asp) : 1, 0.64 / free);
