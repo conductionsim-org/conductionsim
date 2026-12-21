@@ -7,7 +7,7 @@ const MQ_LIGHT = window.matchMedia ? matchMedia('(prefers-color-scheme: light)')
 if (MQ_LIGHT) { const re = () => { try { sessionStorage.setItem('conductionsim-keep', '1'); } catch (e) {} location.reload(); }; MQ_LIGHT.addEventListener ? MQ_LIGHT.addEventListener('change', re) : MQ_LIGHT.addListener && MQ_LIGHT.addListener(re); }
 const HE = window.HeartEngine, DG = window.ECGDigitizer, IP = window.ECGInterpret;
 const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
-const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null, t: 0, playing: true, speed: 0.12, mode: 'wave',
+const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null, t: 0, playing: true, speed: 0.1, mode: 'wave',
   showCS: true, showPurk: true, transp: true, labels: false, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null,
   refSim: null, cond: null,
   lab: { open: false, vein: 'pl', pole: 'M2', rv: 'apex', mode: 'off', av: 120, vv: 0, geo: null, sug: null, sugKey: '' } };
@@ -1696,7 +1696,7 @@ function bindUI() {
   bindBpm();
   $('#btn-play').onclick = () => { S.playing = !S.playing; syncPlay(); };
   // playback speed: slow motion (to follow the activation wave) or real time (the heart beats at the set rate)
-  const SLOW = 0.12, spd = $('#btn-spd');
+  const SLOW = 0.1, spd = $('#btn-spd');
   const setSp = v => { S.speed = v; const rt = v === 1; spd.textContent = rt ? '1×' : SLOW + '×'; spd.classList.toggle('on', rt);
     spd.setAttribute('aria-label', rt ? 'Playback speed: real time. Switch to slow motion' : 'Playback speed: slow motion. Switch to real time'); };
   spd.onclick = () => setSp(S.speed === 1 ? SLOW : 1); setSp(SLOW);
