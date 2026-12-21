@@ -174,7 +174,7 @@
   // binary heap Dijkstra (multi-source)
   function solve(H, params) {
     const { NN, deg, eto, elen, ecl } = H;
-    const cv = params.cv, dl = params.dl, blocked = params.blocked || null;
+    const cv = params.cv, dl = params.dl, blocked = params.blocked || null, slow = params.slow || null;
     const at = new Float32Array(NN).fill(Infinity);
     const heapI = new Int32Array(H.eto.length + 64), heapT = new Float32Array(H.eto.length + 64);
     let hs = 0;
@@ -189,7 +189,7 @@
       for (let p = deg[u]; p < deg[u + 1]; p++) {
         const c = ecl[p]; const v = cv[c]; if (v <= 0) continue;
         const w = eto[p];
-        const nt = t + elen[p] / v + dl[c];
+        const nt = t + (slow ? elen[p] / v * slow[p] : elen[p] / v) + dl[c];
         if (nt < at[w]) { at[w] = nt; push(w, nt); }
       }
     }
@@ -320,6 +320,17 @@
     return { leads: L, dt, nb };
   }
 
+  function septSlowEdges(H, k) {
+    if (H._ss && H._ss.k === k) return H._ss.m;
+    const { N, pos, deg, eto } = H, A = H.A, tr = new Float32Array(N); for (let i = 0; i < N; i++) tr[i] = A.trans[i];
+    const g = gradients(H, tr), m = new Float32Array(eto.length).fill(1);
+    for (let u = 0; u < N; u++) { if (A.typ[u] !== 3) continue; let gx = g[3*u], gy = g[3*u+1], gz = g[3*u+2]; const gl = Math.hypot(gx, gy, gz); if (gl < 1e-6) continue; gx /= gl; gy /= gl; gz /= gl;
+      for (let p = deg[u]; p < deg[u + 1]; p++) { const w = eto[p]; if (w >= N || A.typ[w] !== 3) continue;
+        let dx = pos[3*w] - pos[3*u], dy = pos[3*w+1] - pos[3*u+1], dz = pos[3*w+2] - pos[3*u+2]; const dl = Math.hypot(dx, dy, dz) || 1; const c = (dx * gx + dy * gy + dz * gz) / dl;
+        m[p] = 1 + (k - 1) * c * c; } }
+    H._ss = { k, m }; return m;
+  }
+
   // ---------- scenario construction
   function baseParams(H, s) {
     const d = defaults();
@@ -336,6 +347,11 @@
     }
     if (s.cvClass) for (const k in s.cvClass) p.cv[+k] = s.cvClass[k];
     if (s.myoCV) p.cv[CLs.VM] = s.myoCV;
+    // slowed septal conduction (travel-time multiplier on interventricular-septum myocardium): transseptal conduction
+    // lengthens in heart failure (Strik et al. 2013; van Stipdonk et al. 2015)
+    // Slowing is across the septum only (along its wall-thickness direction, the gradient of the transmural coordinate):
+    // the paced wave still runs along the septum at the normal speed. Per-edge travel-time multiplier 1 + (k-1)·cos².
+    if (s.septSlow && s.septSlow !== 1) p.slow = septSlowEdges(H, s.septSlow);
     if (s.retro != null) p.dl[CLs.PMJR] = s.retro;
     p.dl[CLs.AVN] = s.avnDelay != null ? s.avnDelay : 60;
     // ventricular conduction scaled as a whole (His-Purkinje and working myocardium), atria untouched: used to fit the

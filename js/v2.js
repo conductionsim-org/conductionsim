@@ -605,7 +605,7 @@ function calibrate() {
 
 function toEngine(sc) {
   const conducted = ['af', 'sinus', 'afl', 'wenck', 'mobitz2', 'avb2', 'pac'];
-  const e = { rhythm: conducted.includes(sc.rhythm) ? 'sinus' : sc.rhythm, blocks: sc.blocks || {}, myoCV: sc.myoCV, focus: sc.focus };
+  const e = { rhythm: conducted.includes(sc.rhythm) ? 'sinus' : sc.rhythm, blocks: sc.blocks || {}, myoCV: sc.myoCV, septSlow: sc.septSlow, focus: sc.focus };
   const pr = sc.pr || 160; e.avnDelay = Math.max(15, pr - S.prBase);
   if (sc.rhythm === 'atrial' && !(e.focus && e.focus.length)) e.focus = [sc.atrialFocus === 'lowRA' ? lowRAFocus() : S.H.A.sa];
   if (sc.rhythm === 'junctional') { e.rhythm = 'chb'; const his = S.H.N + 3; e.focus = [his]; }
@@ -1239,7 +1239,7 @@ async function fitDetail(fit) {
   field(dA, fA); field(dR, fR);
   return { key: detailKey(fit.sc), dA: Float32Array.from(fA), dR: Float32Array.from(fR), vmin: sim.vmin, q0, q1, t0, t1 };
 }
-function detailKey(sc) { return JSON.stringify([sc.rhythm, sc.blocks, sc.vScale, sc.focus, sc.myoCV]); }
+function detailKey(sc) { return JSON.stringify([sc.rhythm, sc.blocks, sc.vScale, sc.focus, sc.myoCV, sc.septSlow]); }
 // the regional offsets on a fresh simulation of the fitted scenario; actToo=false keeps the simulated activation
 // (paced beats) and adds only the recovery offsets
 function applyDetail(sim, actToo) {
@@ -1653,7 +1653,11 @@ function scenarioFromPanel() {
 const DEMOS = {
   normal: { label: 'Normal sinus rhythm', sc: { rhythm: 'sinus', hr: 68, pr: 160 }, note: 'SA node → atria (Bachmann’s bundle) → AV node delay → His → bundle branches → Purkinje. Earliest LV activation mid-septum, latest posterobasal LV (Durrer; Kloosterman 2025).' },
   avb1: { label: 'First-degree AV block', sc: { rhythm: 'sinus', hr: 64, pr: 280 }, note: 'Prolonged AV-nodal delay (PR 280 ms); ventricular sequence unchanged.' },
-  lbbb: { label: 'Left bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 } }, note: 'LV activated across the septum from the right; posterolateral wall last (Ponnusamy et al.).' },
+  // LBBB as seen in CRT candidates: transseptal conduction 40-50 ms, longer in heart failure, then ~50 ms to the
+  // posterolateral endocardium and ~50 ms more through its wall (van Stipdonk et al. 2015). Here, as in a failing heart:
+  // working myocardium slowed to 0.45 m/s, and transseptal conduction slowed further (x5 across the septal wall only;
+  // Strik et al. 2013), giving a QRS of ~155 ms
+  lbbb: { label: 'Left bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 }, myoCV: 0.45, septSlow: 5 }, note: 'LV activated across the septum from the right; posterolateral wall last (Ponnusamy et al.; van Stipdonk et al. 2015).' },
   rbbb: { label: 'Right bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { RBB: 1 } }, note: 'RV free wall activated late through septal myocardium.' },
   lafb: { label: 'Left anterior fascicular block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { LAF: 1 } }, note: 'Anterosuperior LV activated via the posterior fascicle.' },
   af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Rapid firing from the pulmonary-vein sleeves (mostly the left superior PV) breaks up into fibrillatory conduction across remodelled atria; irregular conduction through the AV node.' },
