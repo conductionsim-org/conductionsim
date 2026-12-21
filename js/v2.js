@@ -10,8 +10,8 @@ const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V
 const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null, t: 0, playing: true, speed: 0.1, mode: 'wave',
   showCS: true, showPurk: true, transp: true, labels: false, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null,
   refSim: null, cond: null,
-  lab: { open: false, vein: 'pl', pole: 'M2', rv: 'apex', mode: 'off', av: 120, vv: 0, geo: null, sug: null, sugKey: '' } };
-window.__S = S; window.__G = () => G; window.__L = () => ({ labGeo, venousRoute, lowRAFocus, VEINS, POLES });
+  lab: { open: false, vein: 'al', pole: 'M2', rv: 'lsep', mode: 'off', av: 120, vv: 0, lat: 0, geo: null, sug: null, sugKey: '' } };
+window.__S = S; window.__G = () => G; window.__L = () => ({ labGeo, venousRoute, lowRAFocus, VEINS, POLES, pacedEcg });
 
 // ---------------------------------------------------------------- assets
 async function loadAssets() {
@@ -1825,12 +1825,33 @@ function labPace(e) {
   const L = S.lab; if (L.mode === 'off' || !S.H) return null;
   const g = labGeo(); if (!g) return null;
   // AV delay is timed to the first ventricular stimulus; VV > 0 = LV first, VV < 0 = RV first
-  const tV = ATRIAL_LEAD ? ATR_SENSE + L.av : 0, lvN = poleNode(L.vein, L.pole);
-  if (L.mode === 'lv') return [[lvN, tV]];
+  // LV latency: stimulus to capture from the epicardial (coronary-vein) electrode, through vein wall and fat; endocardial
+  // RV pacing has little (<40 ms; van Stipdonk et al. 2015, Herweg et al. 2006/2010)
+  const tV = ATRIAL_LEAD ? ATR_SENSE + L.av : 0, lvN = poleNode(L.vein, L.pole), lat = L.lat || 0;
+  if (L.mode === 'lv') return [[lvN, tV + lat]];
   const rvN = g.rv[L.rv] ?? g.rvApex;
   if (L.mode === 'rv') return [[rvN, tV]];
-  return [[rvN, tV + Math.max(0, L.vv)], [lvN, tV + Math.max(0, -L.vv)]];
+  return [[rvN, tV + Math.max(0, L.vv)], [lvN, tV + Math.max(0, -L.vv) + lat]];
 }
+// Paced 12-lead read the way the CRT literature reads it (van Stipdonk, Wijers, Meine & Vernooy, J Atr Fibrillation
+// 2015; van Deursen et al. 2014; Sweeney et al. 2010/2014). Net QRS area and peak R / S per lead over the paced QRS
+// (stimulus artefacts skipped). LV only: V1 R (RBBB pattern) = LV free-wall capture; aVF negative = inferior /
+// inferolateral, positive = anterior / anterolateral; the precordial transition gives the level (none or after V5 =
+// basal, V4-V5 = mid, before V4 = apical). BiV: Sweeney's V1-V2 fusion types against the unpaced QRS: 1 = increased or
+// dominant R; 2 = QS with a narrower QRS; 3 = QS with a wider QRS.
+function pacedEcg(sim, ref) {
+  if (!sim || !sim.ecg) return null; const Ld = sim.ecg.leads, a0 = Math.round(sim.vmin) + 3, a1 = Math.round(sim.vmax) + 12;
+  const f = k => { const L = Ld[k]; let ar = 0, r = 0, sx = 0; for (let t = a0; t < a1 && t < L.length; t++) { const v = L[t]; ar += v; if (v > r) r = v; if (v < sx) sx = v; } return { ar, r, s: -sx }; };
+  const m = {}; for (const k of LEADS) m[k] = f(k);
+  const v1R = m.V1.r >= m.V1.s, v1 = v1R ? (m.V1.s > 0.25 * m.V1.r ? 'Rs' : 'R') : (m.V1.r > 0.15 * m.V1.s ? 'rS' : 'QS');
+  const axis = Math.round(Math.atan2(m.aVF.ar, m.I.ar) / D2R), quad = (axis >= 0 ? (axis <= 90 ? 'left inferior' : 'right inferior') : (axis >= -90 ? 'left superior' : 'right superior'));
+  let tr = 0; for (let k = 1; k <= 6; k++) if (m['V' + k].ar < 0 && (k > 1 || m.V1.ar < 0)) { if (k === 1) continue; tr = k; break; }
+  const level = !tr || tr >= 6 ? 'basal' : tr >= 4 ? 'mid' : 'apical';
+  const qrs = sim.vmax - sim.vmin, q0 = ref ? ref.vmax - ref.vmin : null;
+  let fusion = null; if (ref) { const r0 = pacedEcgR(ref); fusion = (v1R || m.V1.r > r0 * 1.5 + 0.05) ? 1 : qrs < q0 ? 2 : 3; }
+  return { v1, v1R, axis, quad, aVFneg: m.aVF.ar < 0, tr, level, qrs, fusion };
+}
+function pacedEcgR(sim) { const L = sim.ecg.leads.V1; let r = 0; for (let t = Math.round(sim.vmin); t < Math.round(sim.vmax) + 12 && t < L.length; t++) r = Math.max(r, L[t]); return r; }
 // which lead each pacing source belongs to (1 = RV, 2 = LV), same order as labPace
 function paceKinds() { const L = S.lab; if (L.mode === 'off') return []; return L.mode === 'lv' ? [2] : L.mode === 'rv' ? [1] : [1, 2]; }
 // pacing artefacts: a 2 ms biphasic spike per stimulus, sign and size from the cathode -> anode direction projected on
@@ -1905,7 +1926,9 @@ function updateLegend() {
 // left posterior (posterolateral) vein drains mostly into the GCV, just past the valve of Vieussens, from the
 // posterior segment; the left marginal vein from the middle of the lateral segment; the anterolateral vein from the
 // start of the anterior segment.
-const VEINS = [['mcv', 'Middle', 0], ['pl', 'Posterolateral', 0.3], ['lat', 'Lateral', 0.5], ['al', 'Anterolateral', 0.7], ['aiv', 'Anterior', 1]];
+// The middle cardiac and anterior interventricular veins are not offered: LV pacing from them often captures the RV or
+// RVOT and is flagged as inappropriate lead placement (van Stipdonk et al. 2015)
+const VEINS = [['pl', 'Posterolateral', 0.3], ['lat', 'Lateral', 0.5], ['al', 'Anterolateral', 0.7]];
 const CS_VV_MM = 38;     // CS ostium -> valve of Vieussens (CS / GCV junction), cadaveric median (Alkhouli 2022)
 const VEN_SEG = s => s < 1 / 3 ? 'posterior' : s < 2 / 3 ? 'lateral' : 'anterior';
 const LONG_SEG = zn => zn < 100 / 3 ? 'apical' : zn < 200 / 3 ? 'mid' : 'basal';
@@ -1915,7 +1938,7 @@ const POLES = [['D1', 0], ['M2', 20], ['M3', 30], ['P4', 47]];
 const LV_TIP_ZN = 30;
 const VNAME = Object.fromEntries(VEINS.map(v => [v[0], v[1]]));
 // RV lead sites: the apex, the RV side of the septum at three levels (zn), and the outflow tract
-const RV_SITES = [['apex', 'Apex'], ['lsep', 'Low septum', 25], ['msep', 'Mid septum', 50], ['hsep', 'High septum', 75], ['rvot', 'RVOT']];
+const RV_SITES = [['apex', 'Apex'], ['lsep', 'Low septum', 25], ['msep', 'Mid septum', 50], ['hsep', 'High septum', 75]];
 function labGeo() {
   if (S.lab.geo) return S.lab.geo;
   const H = S.H, A = H.A, P = H.pos, N = H.N, V = G.P, sn = A.snode;
@@ -1980,7 +2003,6 @@ function labGeo() {
   const nearC = (f) => { const c = cen(f); if (!c) return -1; let b = -1, bd = Infinity; for (let i = 0; i < N; i++) if (f(i)) { const d = (P[3*i] - c[0]) ** 2 + (P[3*i+1] - c[1]) ** 2 + (P[3*i+2] - c[2]) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
   const rv = { apex: rvApex };
   for (const [k, , zn] of RV_SITES) if (zn != null) { const n = nearC(i => A.typ[i] === 3 && A.endo[i] === 2 && Math.abs(A.zn[i] - zn) < 6); rv[k] = n >= 0 ? n : rvApex; }
-  { const n = nearC(i => A.seg[i] === 23 && A.endo[i] === 2); rv.rvot = n >= 0 ? n : rvApex; }
   return (S.lab.geo = { rvApex, rv, nodes, veins, ring, ringAt, ringLen, sVV, os, apex, ax });
 }
 // transvenous route shared by both leads, from the model's own anatomy: down the superior vena cava (the centre line
@@ -2040,12 +2062,15 @@ function buildLeadGeom() {
 }
 // metrics for a simulation's activation field
 function actMetrics(at) {
-  const A = S.H.A; let vmin = Infinity, vmax = -Infinity, lmin = Infinity, lmax = -Infinity, ls = 0, ln = 0, ss = 0, sn = 0;
+  // intraventricular dyssynchrony: LV lateral wall vs septum; interventricular: ventricular electrical uncoupling (VEU),
+  // mean LV minus mean RV epicardial activation time (Ploux et al. 2013, cited in van Stipdonk et al. 2015)
+  const A = S.H.A; let vmin = Infinity, vmax = -Infinity, lmin = Infinity, lmax = -Infinity, ls = 0, ln = 0, ss = 0, sn = 0, lw = 0, lwn = 0, rw = 0, rwn = 0;
   const LAT = new Set([5, 6, 11, 12, 16]), SEP = new Set([2, 3, 8, 9, 14]);
   for (let i = 0; i < S.H.N; i++) { const t = at[i]; if (A.typ[i] > 3 || !isFinite(t)) continue; vmin = Math.min(vmin, t); vmax = Math.max(vmax, t);
     if (A.seg[i] >= 1 && A.seg[i] <= 17) { lmin = Math.min(lmin, t); lmax = Math.max(lmax, t); }
+    if (A.trans[i] <= 30) { if (A.typ[i] === 1) { lw += t; lwn++; } else if (A.typ[i] === 2) { rw += t; rwn++; } }
     if (LAT.has(A.seg[i]) && A.trans[i] < 50) { ls += t; ln++; } if (SEP.has(A.seg[i]) && A.trans[i] > 50) { ss += t; sn++; } }
-  return { qrs: vmax - vmin, lvat: lmax - lmin, lag: (ls / Math.max(1, ln)) - (ss / Math.max(1, sn)) };
+  return { qrs: vmax - vmin, lvat: lmax - lmin, lag: (ls / Math.max(1, ln)) - (ss / Math.max(1, sn)), inter: (lw / Math.max(1, lwn)) - (rw / Math.max(1, rwn)) };
 }
 function labUpdate() {
   if (!S.H) return;
@@ -2053,7 +2078,18 @@ function labUpdate() {
   const L = S.lab; $('#lab-btn').classList.toggle('live', L.mode !== 'off'); if (!L.open) return;
   const box = $('#lab-metrics'), cur = actMetrics(S.sim.at), ref = S.refSim ? actMetrics(S.refSim.at) : null;
   const cell = (k, v, r) => { const d = r == null ? '' : Math.round(v - r); return `<div><div class="k">${k}</div><div class="v">${Math.round(v)}</div><div class="d ${d === '' ? '' : d < 0 ? 'good' : d > 0 ? 'bad' : ''}">${d === '' ? 'ms' : (d > 0 ? '+' : '') + d + ' ms'}</div></div>`; };
-  box.innerHTML = cell('QRS', cur.qrs, ref && ref.qrs) + cell('LV lat–sep', Math.abs(cur.lag), ref && Math.abs(ref.lag)) + cell('LVAT', cur.lvat, ref && ref.lvat);
+  // QLV: from QRS onset to activation of the myocardium under the LV electrode in the unpaced rhythm; pacing where it is
+  // latest (longest QLV) predicts response (Gold et al. 2011, in van Stipdonk et al. 2015)
+  const iS = S.refSim || S.sim, qlv = iS.at[poleNode(L.vein, L.pole)] - iS.vmin;
+  box.innerHTML = cell('QRS', cur.qrs, ref && ref.qrs) + cell('LV lat–sep', Math.abs(cur.lag), ref && Math.abs(ref.lag)) + `<div class="dyi" title="Dyssynchrony index: ventricular electrical uncoupling (VEU), mean LV minus mean RV epicardial activation time; positive = LV late (Ploux et al. 2013)"><div class="k">Dyssync. index</div><div class="v">${Math.round(cur.inter)}</div><div class="d">VEU ms${ref ? ' · was ' + Math.round(ref.inter) : ''}</div></div>`
+    + `<div title="QRS onset to LV electrode activation, unpaced"><div class="k">QLV</div><div class="v">${isFinite(qlv) ? Math.round(qlv) : '–'}</div><div class="d">ms</div></div>`;
+  // paced 12-lead readout
+  const pe = L.mode === 'off' ? null : pacedEcg(S.sim, S.refSim), eb = $('#lab-ecg');
+  if (!pe) eb.innerHTML = '';
+  else { const chip = (k, v, t) => `<span title="${t || ''}"><i>${k}</i>${v}</span>`, ax = `${pe.axis > 0 ? '+' : ''}${pe.axis}°`;
+    eb.innerHTML = chip('V1', pe.v1, pe.v1R ? 'dominant R: LV free-wall contribution' : 'no dominant R') + chip('Axis', ax, pe.quad)
+      + (L.mode === 'lv' ? chip('Transition', pe.tr ? 'V' + pe.tr : 'none', `${pe.level} lead position by the precordial transition`) + chip('Site', `${pe.level}, ${pe.aVFneg ? 'inferior' : 'anterior'}`, 'van Deursen 2014: aVF and precordial transition')
+        : L.mode === 'biv' && pe.fusion ? chip('Fusion', 'type ' + pe.fusion, ['', 'increased or dominant R in V1-V2', 'QS with a narrower QRS', 'QS with a wider QRS'][pe.fusion] + ' (Sweeney 2014)') : ''); }
   const sh = S.cond && S.cond.share ? S.cond.share : [1, 0, 0], el = $('#lab-share').children; for (let k = 0; k < 3; k++) el[k].style.width = (sh[k] * 100).toFixed(1) + '%';
   syncLabUI(); labSuggest();
 }
@@ -2066,9 +2102,13 @@ function syncLabUI() {
     document.querySelectorAll('#lab-vein button').forEach(b => { const w = labGeo().veins[b.dataset.v]; if (w) b.title = `${w.seg} segment`; }); } }
   document.querySelectorAll('#lab-rv button').forEach(b => b.classList.toggle('on', b.dataset.v === L.rv));
   document.querySelectorAll('#lab-mode button').forEach(b => b.classList.toggle('on', b.dataset.v === L.mode));
+  document.querySelectorAll('#lab-lat button').forEach(b => b.classList.toggle('on', +b.dataset.v === (L.lat || 0)));
+  // the vein over the latest-activated LV wall in the unpaced rhythm (highest QLV at any of its electrodes)
+  { const iS = S.refSim || S.sim; if (iS && S.H) { let best = null, bq = -1; for (const [v] of VEINS) for (const [pl] of POLES) { const q = iS.at[poleNode(v, pl)] - iS.vmin; if (q > bq) { bq = q; best = v; } }
+    document.querySelectorAll('#lab-vein button').forEach(b => { b.classList.toggle('late', b.dataset.v === best); if (b.dataset.v === best) b.title += ' · latest activation'; }); } }
   $('#lab-av').value = L.av; $('#lab-av-v').textContent = L.av + ' ms'; $('#lab-vv').value = L.vv; $('#lab-vv-v').textContent = (L.vv > 0 ? 'LV ' : L.vv < 0 ? 'RV ' : '') + Math.abs(L.vv) + ' ms';
   const on = L.mode !== 'off'; for (const id of ['#lab-av', '#lab-vv']) $(id).disabled = !on; $('#lab-vv').disabled = L.mode !== 'biv';
-  document.querySelectorAll('#lab-sug button').forEach(b => b.classList.toggle('on', b.dataset.k === `${L.vein}|${L.pole}|${L.mode}`));
+  document.querySelectorAll('#lab-sug button').forEach(b => b.classList.toggle('on', b.dataset.k === `${L.vein}|${L.pole}|${L.mode}|${L.mode === 'biv' ? L.vv : 0}`));
 }
 function bindLab() {
   $('#lab-vein').innerHTML = VEINS.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('');
@@ -2079,6 +2119,7 @@ function bindLab() {
   $('#lab-pole').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.lab.pole = b.dataset.v; if (S.lab.mode === 'off') S.lab.mode = 'biv'; rerun(); };
   $('#lab-rv').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.lab.rv = b.dataset.v; if (S.lab.mode === 'off' || S.lab.mode === 'lv') S.lab.mode = 'biv'; rerun(); };
   $('#lab-mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.lab.mode = b.dataset.v; rerun(); };
+  $('#lab-lat').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.lab.lat = +b.dataset.v; rerun(); };
   let tm = 0; const live = (id, k) => $(id).addEventListener('input', e => { S.lab[k] = +e.target.value; syncLabUI(); clearTimeout(tm); tm = setTimeout(rerun, 120); });
   live('#lab-av', 'av'); live('#lab-vv', 'vv');
   $('#lab-save').onclick = labQuickSave;
@@ -2086,7 +2127,7 @@ function bindLab() {
     if (d) { const n = +d.dataset.n; savesWrite(savesRead().filter(x => x.n !== n)); if (S.lab.cur === n) S.lab.cur = null; renderSaves(); }
     else if (g) labRestore(+g.dataset.n); };
   renderSaves();
-  $('#lab-sug').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; const [v, p, m] = b.dataset.k.split('|'); Object.assign(S.lab, { vein: v, pole: p, mode: m, vv: 0 }); rerun(); };
+  $('#lab-sug').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; const [v, p, m, vv] = b.dataset.k.split('|'); Object.assign(S.lab, { vein: v, pole: p, mode: m, vv: +vv || 0 }); rerun(); };
 }
 function labOpen(on) {
   S.lab.open = on; $('#lab').hidden = !on; $('#lab-btn').setAttribute('aria-pressed', on); syncTopr();
@@ -2104,7 +2145,7 @@ const RV_NAME = Object.fromEntries(RV_SITES.map(r => [r[0], r[1]]));
 function labQuickSave() {
   const L = S.lab, m = actMetrics(S.sim.at), src = $('#sel-demo').value, rhythm = $('#pick-name').textContent;
   const a = savesRead(); const n = (a.reduce((x, r) => Math.max(x, r.n || 0), 0)) + 1;
-  a.unshift({ n, t: Date.now(), src, rhythm, vein: L.vein, pole: L.pole, rv: L.rv, mode: L.mode, av: L.av, vv: L.vv, qrs: Math.round(m.qrs), lag: Math.round(Math.abs(m.lag)), lvat: Math.round(m.lvat) });
+  a.unshift({ n, t: Date.now(), src, rhythm, vein: L.vein, pole: L.pole, rv: L.rv, mode: L.mode, av: L.av, vv: L.vv, lat: L.lat || 0, qrs: Math.round(m.qrs), lag: Math.round(Math.abs(m.lag)), lvat: Math.round(m.lvat) });
   savesWrite(a.slice(0, 50)); S.lab.cur = n; renderSaves(); setStatus(`Saved as #${n}.`);
 }
 function renderSaves() {
@@ -2122,25 +2163,35 @@ async function labRestore(n) {
     if (r.src.startsWith('sample:')) await loadSample(r.src.slice(7), $('#sel-demo').selectedOptions[0].textContent); else loadDemo(r.src);
     syncPick();
   } else if (!r.src) setStatus(`#${r.n} was made on an uploaded EKG; its settings are applied to the EKG now open.`);
-  Object.assign(S.lab, { vein: r.vein, pole: r.pole, rv: r.rv, mode: r.mode, av: r.av, vv: r.vv, cur: r.n });
+  Object.assign(S.lab, { vein: VNAME[r.vein] ? r.vein : 'al', pole: r.pole, rv: RV_SITES.some(q => q[0] === r.rv) ? r.rv : 'lsep', mode: r.mode, av: r.av, vv: r.vv, lat: r.lat || 0, cur: r.n });
   runScenario(S.scen, { keepTimeline: true, fromPick: !!S.ectopic }); renderSaves();
 }
 // three suggested placements for the loaded rhythm: every vein x pole, biventricular and LV-only, scored by total
 // ventricular activation time on the activation field alone (no forward EKG); the best pole of the three best veins
 async function labSuggest() {
-  const key = JSON.stringify([S.scen, S.lab.av, S.lab.rv]); if (S.lab.sugKey === key) return; S.lab.sugKey = key;
+  // Three placements that best resynchronise the loaded rhythm. CRT aims to bring the LV lateral wall level with
+  // the septum (intraventricular) and the LV level with the RV (interventricular), and to narrow the QRS (Kim, CRT ECG
+  // review; van Stipdonk et al. 2015). Scored on the activation field alone (no forward EKG): |LV lateral - septal| +
+  // |LV - RV| mean activation, plus half the total ventricular activation time. Each free-wall vein x electrode with the
+  // set LV latency; then, as in VV optimisation, the best ten again with LV or RV pre-excitation of 20 and 40 ms. The
+  // best setting in each of the three veins is offered.
+  const key = JSON.stringify([S.scen, S.lab.av, S.lab.rv, S.lab.lat]); if (S.lab.sugKey === key) return; S.lab.sugKey = key;
   const box = $('#lab-sug'); box.innerHTML = '<div class="wait">…</div>';
   const e0 = toEngine(S.scen); if (S.scen.rhythm === 'chb') Object.assign(e0, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e0.blocks, { AVN3: 1 }) });
-  const tV = ATRIAL_LEAD ? ATR_SENSE + S.lab.av : 0, g = labGeo(), intr = ATRIAL_LEAD ? intrinsicSources(e0) : [], res = [];
+  const tV = ATRIAL_LEAD ? ATR_SENSE + S.lab.av : 0, g = labGeo(), intr = ATRIAL_LEAD ? intrinsicSources(e0) : [], res = [], lat = S.lab.lat || 0, rvN = g.rv[S.lab.rv] ?? g.rvApex;
   const actOnly = pace => { const p = HE.baseParams(S.H, e0); if (!ATRIAL_LEAD || ['focal', 'vt', 'chb'].includes(e0.rhythm)) p.cv[S.H.CL.AVN] = 0; p.sources = (intr || []).concat(pace); return HE.solve(S.H, p); };
+  const score = (v, pl, m, vv) => { const lv = g.nodes[v][pl], pace = m === 'biv' ? [[rvN, tV + Math.max(0, vv)], [lv, tV + Math.max(0, -vv) + lat]] : [[lv, tV + lat]];
+    const a = actMetrics(actOnly(pace)); return { v, pl, m, vv, q: a.qrs, lag: a.lag, inter: a.inter, s: Math.abs(a.lag) + Math.abs(a.inter) + 0.5 * a.qrs }; };
   let n = 0;
-  for (const [v] of VEINS) for (const [pl] of POLES) for (const m of ['biv', 'lv']) {
-    const lv = g.nodes[v][pl], pace = m === 'biv' ? [[g.rv[S.lab.rv] ?? g.rvApex, tV], [lv, tV]] : [[lv, tV]];
-    res.push({ v, pl, m, q: actMetrics(actOnly(pace)).qrs }); if (++n % 8 === 0) { await yieldUI(); if (S.lab.sugKey !== key) return; }
-  }
-  res.sort((a, b) => a.q - b.q); const pick = [], seen = new Set(); for (const r of res) { if (seen.has(r.v)) continue; seen.add(r.v); pick.push(r); if (pick.length === 3) break; }
-  S.lab.sug = pick;
-  box.innerHTML = pick.map((r, k) => `<button data-k="${r.v}|${r.pl}|${r.m}"><b>${'ABC'[k]}</b>${VNAME[r.v]}<br>${r.pl} · ${r.m === 'biv' ? 'BiV' : 'LV'}<br><span class="q">${Math.round(r.q)} ms</span></button>`).join('');
+  // BiV only: without an atrial lead there is no intrinsic conduction for LV-only pacing to fuse with
+  for (const [v] of VEINS) for (const [pl] of POLES) for (const m of ['biv']) {
+    res.push(score(v, pl, m, 0)); if (++n % 8 === 0) { await yieldUI(); if (S.lab.sugKey !== key) return; } }
+  const top = res.filter(r => r.m === 'biv').sort((a, b) => a.s - b.s).slice(0, 10);
+  for (const t of top) for (const vv of [-40, -20, 20, 40]) { res.push(score(t.v, t.pl, 'biv', vv)); if (++n % 8 === 0) { await yieldUI(); if (S.lab.sugKey !== key) return; } }
+  res.sort((a, b) => a.s - b.s); const pick = [], seen = new Set(); for (const r of res) { if (seen.has(r.v)) continue; seen.add(r.v); pick.push(r); if (pick.length === 3) break; }
+  S.lab.sug = pick; S.lab.sugAll = res;
+  const vvTxt = r => r.m !== 'biv' ? 'LV' : r.vv ? `BiV · ${r.vv > 0 ? 'LV' : 'RV'} ${Math.abs(r.vv)}` : 'BiV';
+  box.innerHTML = pick.map((r, k) => `<button data-k="${r.v}|${r.pl}|${r.m}|${r.m === 'biv' ? r.vv : 0}"><b>${'ABC'[k]}</b>${VNAME[r.v]}<br>${r.pl} · ${vvTxt(r)}<br><span class="q">QRS ${Math.round(r.q)} · lat–sep ${Math.round(Math.abs(r.lag))}</span></button>`).join('');
   syncLabUI();
 }
 
