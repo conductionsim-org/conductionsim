@@ -1672,6 +1672,7 @@ function frame(now) {
   const TL = S.timeline;
   if (S.playing && TL) { S.t += dt * S.speed; if (S.t > TL.dur) S.t = 0; }
   if (S.sim) updateColors(S.t);
+  if (!!S.rec !== G.bpmRec) { G.bpmRec = !!S.rec; syncBpm(); }   // a recording keeps its own rate: no slider
   draw(); drawCursors();
   if (S.img && !$('#src').hidden && (S.playing || S._lastOv !== S.t)) { if (now - (S._ovT || 0) > 60) { drawOverlay(); S._ovT = now; S._lastOv = S.t; } }
   requestAnimationFrame(frame);
