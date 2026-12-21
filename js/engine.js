@@ -320,15 +320,17 @@
     return { leads: L, dt, nb };
   }
 
-  function septSlowEdges(H, k) {
-    if (H._ss && H._ss.k === k) return H._ss.m;
+  // lv: travel-time multiplier on all LV and septal myocardium (a failing left ventricle conducts slowly; the RV is spared)
+  function septSlowEdges(H, k, lv) {
+    lv = lv || 1; if (H._ss && H._ss.k === k && H._ss.lv === lv) return H._ss.m;
     const { N, pos, deg, eto } = H, A = H.A, tr = new Float32Array(N); for (let i = 0; i < N; i++) tr[i] = A.trans[i];
     const g = gradients(H, tr), m = new Float32Array(eto.length).fill(1);
+    if (lv !== 1) for (let u = 0; u < N; u++) { if (A.typ[u] !== 1) continue; for (let p = deg[u]; p < deg[u + 1]; p++) { const w = eto[p]; if (w < N && A.typ[w] === 1) m[p] = lv; } }
     for (let u = 0; u < N; u++) { if (A.typ[u] !== 3) continue; let gx = g[3*u], gy = g[3*u+1], gz = g[3*u+2]; const gl = Math.hypot(gx, gy, gz); if (gl < 1e-6) continue; gx /= gl; gy /= gl; gz /= gl;
       for (let p = deg[u]; p < deg[u + 1]; p++) { const w = eto[p]; if (w >= N || A.typ[w] !== 3) continue;
         let dx = pos[3*w] - pos[3*u], dy = pos[3*w+1] - pos[3*u+1], dz = pos[3*w+2] - pos[3*u+2]; const dl = Math.hypot(dx, dy, dz) || 1; const c = (dx * gx + dy * gy + dz * gz) / dl;
-        m[p] = 1 + (k - 1) * c * c; } }
-    H._ss = { k, m }; return m;
+        m[p] *= 1 + (k - 1) * c * c; } }
+    H._ss = { k, lv, m }; return m;
   }
 
   // ---------- scenario construction
@@ -351,7 +353,7 @@
     // lengthens in heart failure (Strik et al. 2013; van Stipdonk et al. 2015)
     // Slowing is across the septum only (along its wall-thickness direction, the gradient of the transmural coordinate):
     // the paced wave still runs along the septum at the normal speed. Per-edge travel-time multiplier 1 + (k-1)·cos².
-    if (s.septSlow && s.septSlow !== 1) p.slow = septSlowEdges(H, s.septSlow);
+    if ((s.septSlow && s.septSlow !== 1) || (s.lvSlow && s.lvSlow !== 1)) p.slow = septSlowEdges(H, s.septSlow || 1, s.lvSlow || 1);
     if (s.retro != null) p.dl[CLs.PMJR] = s.retro;
     p.dl[CLs.AVN] = s.avnDelay != null ? s.avnDelay : 60;
     // ventricular conduction scaled as a whole (His-Purkinje and working myocardium), atria untouched: used to fit the

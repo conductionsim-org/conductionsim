@@ -10,7 +10,7 @@ const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V
 const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null, t: 0, playing: true, speed: 0.1, mode: 'wave',
   showCS: true, showPurk: true, transp: true, labels: false, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null,
   refSim: null, cond: null,
-  lab: { open: false, vein: 'al', pole: 'M2', rv: 'lsep', mode: 'off', av: 120, vv: 0, lat: 0, geo: null, sug: null, sugKey: '' } };
+  lab: { open: false, vein: 'lat', pole: 'M2', rv: 'lsep', mode: 'off', av: 120, vv: 0, lat: 0, geo: null, sug: null, sugKey: '' } };
 window.__S = S; window.__G = () => G; window.__L = () => ({ labGeo, venousRoute, lowRAFocus, VEINS, POLES, pacedEcg });
 
 // ---------------------------------------------------------------- assets
@@ -605,7 +605,7 @@ function calibrate() {
 
 function toEngine(sc) {
   const conducted = ['af', 'sinus', 'afl', 'wenck', 'mobitz2', 'avb2', 'pac'];
-  const e = { rhythm: conducted.includes(sc.rhythm) ? 'sinus' : sc.rhythm, blocks: sc.blocks || {}, myoCV: sc.myoCV, septSlow: sc.septSlow, focus: sc.focus };
+  const e = { rhythm: conducted.includes(sc.rhythm) ? 'sinus' : sc.rhythm, blocks: sc.blocks || {}, myoCV: sc.myoCV, septSlow: sc.septSlow, lvSlow: sc.lvSlow, focus: sc.focus };
   const pr = sc.pr || 160; e.avnDelay = Math.max(15, pr - S.prBase);
   if (sc.rhythm === 'atrial' && !(e.focus && e.focus.length)) e.focus = [sc.atrialFocus === 'lowRA' ? lowRAFocus() : S.H.A.sa];
   if (sc.rhythm === 'junctional') { e.rhythm = 'chb'; const his = S.H.N + 3; e.focus = [his]; }
@@ -1239,7 +1239,7 @@ async function fitDetail(fit) {
   field(dA, fA); field(dR, fR);
   return { key: detailKey(fit.sc), dA: Float32Array.from(fA), dR: Float32Array.from(fR), vmin: sim.vmin, q0, q1, t0, t1 };
 }
-function detailKey(sc) { return JSON.stringify([sc.rhythm, sc.blocks, sc.vScale, sc.focus, sc.myoCV, sc.septSlow]); }
+function detailKey(sc) { return JSON.stringify([sc.rhythm, sc.blocks, sc.vScale, sc.focus, sc.myoCV, sc.septSlow, sc.lvSlow]); }
 // the regional offsets on a fresh simulation of the fitted scenario; actToo=false keeps the simulated activation
 // (paced beats) and adds only the recovery offsets
 function applyDetail(sim, actToo) {
@@ -1654,10 +1654,11 @@ const DEMOS = {
   normal: { label: 'Normal sinus rhythm', sc: { rhythm: 'sinus', hr: 68, pr: 160 }, note: 'SA node → atria (Bachmann’s bundle) → AV node delay → His → bundle branches → Purkinje. Earliest LV activation mid-septum, latest posterobasal LV (Durrer; Kloosterman 2025).' },
   avb1: { label: 'First-degree AV block', sc: { rhythm: 'sinus', hr: 64, pr: 280 }, note: 'Prolonged AV-nodal delay (PR 280 ms); ventricular sequence unchanged.' },
   // LBBB as seen in CRT candidates: transseptal conduction 40-50 ms, longer in heart failure, then ~50 ms to the
-  // posterolateral endocardium and ~50 ms more through its wall (van Stipdonk et al. 2015). Here, as in a failing heart:
-  // working myocardium slowed to 0.45 m/s, and transseptal conduction slowed further (x5 across the septal wall only;
-  // Strik et al. 2013), giving a QRS of ~155 ms
-  lbbb: { label: 'Left bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 }, myoCV: 0.45, septSlow: 5 }, note: 'LV activated across the septum from the right; posterolateral wall last (Ponnusamy et al.; van Stipdonk et al. 2015).' },
+  // posterolateral endocardium and ~50 ms more through its wall (van Stipdonk et al. 2015). Here, as in a failing left
+  // ventricle: LV free-wall myocardium conducts at 0.6/1.7 = 0.35 m/s (RV and septum spared), giving a QRS of ~166 ms.
+  // Paced, the same heart behaves as in CRT patients: RV pacing wider than the LBBB (~180 ms), LV-only (no fusion)
+  // widest (~205 ms), BiV narrower than the LBBB (~150 ms)
+  lbbb: { label: 'Left bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 }, lvSlow: 1.7 }, note: 'LV activated across the septum from the right; posterolateral wall last (Ponnusamy et al.; van Stipdonk et al. 2015).' },
   rbbb: { label: 'Right bundle branch block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { RBB: 1 } }, note: 'RV free wall activated late through septal myocardium.' },
   lafb: { label: 'Left anterior fascicular block', sc: { rhythm: 'sinus', hr: 70, pr: 160, blocks: { LAF: 1 } }, note: 'Anterosuperior LV activated via the posterior fascicle.' },
   af: { label: 'Atrial fibrillation', sc: { rhythm: 'af', hr: 95, pr: 160 }, note: 'Rapid firing from the pulmonary-vein sleeves (mostly the left superior PV) breaks up into fibrillatory conduction across remodelled atria; irregular conduction through the AV node.' },
@@ -2107,9 +2108,6 @@ function syncLabUI() {
   document.querySelectorAll('#lab-rv button').forEach(b => b.classList.toggle('on', b.dataset.v === L.rv));
   document.querySelectorAll('#lab-mode button').forEach(b => b.classList.toggle('on', b.dataset.v === L.mode));
   document.querySelectorAll('#lab-lat button').forEach(b => b.classList.toggle('on', +b.dataset.v === (L.lat || 0)));
-  // the vein over the latest-activated LV wall in the unpaced rhythm (highest QLV at any of its electrodes)
-  { const iS = S.refSim || S.sim; if (iS && S.H) { let best = null, bq = -1; for (const [v] of VEINS) for (const [pl] of POLES) { const q = iS.at[poleNode(v, pl)] - iS.vmin; if (q > bq) { bq = q; best = v; } }
-    document.querySelectorAll('#lab-vein button').forEach(b => { b.classList.toggle('late', b.dataset.v === best); if (b.dataset.v === best) b.title += ' · latest activation'; }); } }
   $('#lab-av').value = L.av; $('#lab-av-v').textContent = L.av + ' ms'; $('#lab-vv').value = L.vv; $('#lab-vv-v').textContent = (L.vv > 0 ? 'LV ' : L.vv < 0 ? 'RV ' : '') + Math.abs(L.vv) + ' ms';
   const on = L.mode !== 'off'; for (const id of ['#lab-av', '#lab-vv']) $(id).disabled = !on; $('#lab-vv').disabled = L.mode !== 'biv';
   document.querySelectorAll('#lab-sug button').forEach(b => b.classList.toggle('on', b.dataset.k === `${L.vein}|${L.pole}|${L.mode}|${L.mode === 'biv' ? L.vv : 0}`));
@@ -2167,7 +2165,7 @@ async function labRestore(n) {
     if (r.src.startsWith('sample:')) await loadSample(r.src.slice(7), $('#sel-demo').selectedOptions[0].textContent); else loadDemo(r.src);
     syncPick();
   } else if (!r.src) setStatus(`#${r.n} was made on an uploaded EKG; its settings are applied to the EKG now open.`);
-  Object.assign(S.lab, { vein: VNAME[r.vein] ? r.vein : 'al', pole: r.pole, rv: RV_SITES.some(q => q[0] === r.rv) ? r.rv : 'lsep', mode: r.mode, av: r.av, vv: r.vv, lat: r.lat || 0, cur: r.n });
+  Object.assign(S.lab, { vein: VNAME[r.vein] ? r.vein : 'lat', pole: r.pole, rv: RV_SITES.some(q => q[0] === r.rv) ? r.rv : 'lsep', mode: r.mode, av: r.av, vv: r.vv, lat: r.lat || 0, cur: r.n });
   runScenario(S.scen, { keepTimeline: true, fromPick: !!S.ectopic }); renderSaves();
 }
 // three suggested placements for the loaded rhythm: every vein x pole, biventricular and LV-only, scored by total
