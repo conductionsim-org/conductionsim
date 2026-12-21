@@ -74,7 +74,7 @@ void main(){ if(useClip>0.5 && dot(vec4(wp,1.),clip)>0.) discard; vec3 N=normali
  vec3 L=normalize(vec3(-.35,.6,.9)); float d=max(dot(N,L),0.); float r=pow(1.-max(dot(N,V),0.),2.2); float sp=pow(max(dot(reflect(-L,N),V),0.),36.);
  vec3 myo=vc*(.22+.88*d)+vc*r*.3+vec3(1.,.96,.88)*sp*.42;
  vec3 gls=vec3(.66,.72,.8)*(.34+.45*d)+vec3(.85,.9,.95)*r*.5+vec3(1.)*sp*.6;
- vec3 col=mix(myo,gls,vg); float a=mix(alpha+(1.-alpha)*r*.4, .1+.5*r+sp*.45, vg);
+ vec3 col=mix(myo,gls,vg); if(!gl_FrontFacing) col*=mix(.5,1.,vg); float a=mix(alpha+(1.-alpha)*r*.4, .1+.5*r+sp*.45, vg);
  gl_FragColor=vec4(col,a);}`;
 const VS_BG = `attribute vec2 q;varying vec2 uv;void main(){uv=q*.5+.5;gl_Position=vec4(q,.9999,1.);}`;
 // backdrop: charcoal studio sweep with a soft spotlight behind the heart, a floor band and fine grain
@@ -126,8 +126,12 @@ function initGL() {
   const A = S.H.A, K = HE.K;
   const nv = A.sv.length / 3;
   const P = new Float32Array(nv * 3); for (let i = 0; i < nv * 3; i++) P[i] = A.sv[i] / 20 * K;
+  // the four pulmonary-vein stubs end in closed domes: open each (a ~4.5 mm-radius hole at the tip) so the lumen of the
+  // vein's entry into the LA shows through
+  const holes = PV_SITES.map(s => s.p.map(x => x * K)), hr2 = (3.0 * K) ** 2;
+  const inHole = v => holes.some(c => (P[3*v] - c[0]) ** 2 + (P[3*v+1] - c[1]) ** 2 + (P[3*v+2] - c[2]) ** 2 < hr2);
+  const F = []; for (let f = 0; f < A.sf.length; f += 3) { const a = A.sf[f], b = A.sf[f + 1], c = A.sf[f + 2]; if (!(inHole(a) && inHole(b) && inHole(c))) F.push(a, b, c); }
   const Nn = new Float32Array(nv * 3);
-  const F = A.sf;
   for (let f = 0; f < F.length; f += 3) {
     const a = F[f], b = F[f + 1], c = F[f + 2];
     const e1 = [P[3*b]-P[3*a], P[3*b+1]-P[3*a+1], P[3*b+2]-P[3*a+2]], e2 = [P[3*c]-P[3*a], P[3*c+1]-P[3*a+1], P[3*c+2]-P[3*a+2]];
@@ -135,7 +139,11 @@ function initGL() {
   }
   for (let i = 0; i < nv; i++) { const l = Math.hypot(Nn[3*i], Nn[3*i+1], Nn[3*i+2]) || 1; Nn[3*i] /= l; Nn[3*i+1] /= l; Nn[3*i+2] /= l; }
   G.nv = nv; G.P = P; G.F = F; G.Nrm = Nn;
-  G.mesh = { p: buf(P), n: buf(Nn), c: buf(new Float32Array(nv * 3)), i: buf(new Uint16Array(F), gl.ELEMENT_ARRAY_BUFFER), n_i: F.length };
+  // myocardium and glass (vessel) triangles are drawn in separate passes: the myocardium as one shell (a depth pre-pass,
+  // so nothing behind its nearest surface shows through), then the glass vessels over it
+  const FM = [], FG = []; for (let f = 0; f < F.length; f += 3) ((A.snode[F[f]] >= 0 && A.snode[F[f + 1]] >= 0 && A.snode[F[f + 2]] >= 0) ? FM : FG).push(F[f], F[f + 1], F[f + 2]);
+  G.mesh = { p: buf(P), n: buf(Nn), c: buf(new Float32Array(nv * 3)), i: buf(new Uint16Array(F), gl.ELEMENT_ARRAY_BUFFER), n_i: F.length,
+    im: buf(new Uint16Array(FM), gl.ELEMENT_ARRAY_BUFFER), n_m: FM.length, ig: buf(new Uint16Array(FG), gl.ELEMENT_ARRAY_BUFFER), n_g: FG.length };
   G.colM = new Float32Array(nv * 3);
   { const gf = new Float32Array(nv); for (let v = 0; v < nv; v++) gf[v] = A.snode[v] < 0 ? 1 : 0; G.mesh.g = buf(gf); }
   // centre
@@ -437,10 +445,16 @@ function draw() {
   const alpha = S.cv.open && S.cv.inHeart ? 0.45 : S.mode === 'wave' ? 0.8 : 0.86;
   gl.uniform1f(gl.getUniformLocation(progMesh, 'alpha'), alpha);
   attr(progMesh, 'p', G.mesh.p, 3); attr(progMesh, 'n', G.mesh.n, 3); attr(progMesh, 'c', G.mesh.c, 3); attr(progMesh, 'g', G.mesh.g, 1);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.mesh.i);
-  if (S.transp) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
-  else { gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); }
-  gl.drawElements(gl.TRIANGLES, G.mesh.n_i, gl.UNSIGNED_SHORT, 0);
+  if (S.transp) {
+    // 1) myocardium depth only, both faces (inside walls show through the PV openings and a cut); 2) its colour, nearest
+    // surface only; 3) glass vessels over it, back faces culled, not writing depth
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.mesh.im); gl.disable(gl.CULL_FACE);
+    gl.colorMask(false, false, false, false); gl.drawElements(gl.TRIANGLES, G.mesh.n_m, gl.UNSIGNED_SHORT, 0); gl.colorMask(true, true, true, true);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.depthFunc(gl.LEQUAL);
+    gl.drawElements(gl.TRIANGLES, G.mesh.n_m, gl.UNSIGNED_SHORT, 0); gl.depthFunc(gl.LESS);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.mesh.ig); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+    gl.drawElements(gl.TRIANGLES, G.mesh.n_g, gl.UNSIGNED_SHORT, 0);
+  } else { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.mesh.i); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.drawElements(gl.TRIANGLES, G.mesh.n_i, gl.UNSIGNED_SHORT, 0); }
   gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
   { const l = gl.getAttribLocation(progMesh, 'g'); if (l >= 0) gl.disableVertexAttribArray(l); }
   if (S.showCS) {   // conduction system drawn over the translucent wall, slightly blended
