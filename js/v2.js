@@ -2324,9 +2324,14 @@ function cvDraw() {
     const k = cn.dataset.k, it = D.items[+cn.dataset.i], W = cn.clientWidth, H = cn.clientHeight; if (!W || !it || !(it.pm || it.pr) || (!it.pair && !CV_PLANES[k])) return;
     if (cn.width !== Math.round(W * dpr)) { cn.width = Math.round(W * dpr); cn.height = Math.round(H * dpr); }
     const x = cn.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-    const proj = !it.pair ? CV_PLANES[k][1] : p => [p[0], -p[1]];
+    const an = it.pair && cvAnatPanel(it.pair), proj = !it.pair ? CV_PLANES[k][1] : an ? p => [p[0] * an.a[0] + p[1] * an.b[0], p[0] * an.a[1] + p[1] * an.b[1]] : p => [p[0], -p[1]];
     const sc = Math.min(W, H) * 0.44 / D.mx, cx = W / 2, cy = H / 2;
-    x.strokeStyle = (LT ? 'rgba(1,93,103,.1)' : 'rgba(255,255,255,.08)'); x.beginPath(); x.moveTo(0, cy); x.lineTo(W, cy); x.moveTo(cx, 0); x.lineTo(cx, H); x.stroke();
+    x.strokeStyle = (LT ? 'rgba(1,93,103,.1)' : 'rgba(255,255,255,.08)'); x.beginPath();
+    if (an) { // the two lead axes at their true angles in this plane, each named at its positive end
+      const R = Math.hypot(W, H); for (const d of [an.a, an.b]) { x.moveTo(cx - d[0] * R, cy - d[1] * R); x.lineTo(cx + d[0] * R, cy + d[1] * R); } x.stroke();
+      x.fillStyle = (LT ? 'rgba(1,93,103,.4)' : 'rgba(255,255,255,.32)'); x.font = '9px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      const r = Math.min(W, H) * 0.46; [[an.a, it.pair[0]], [an.b, it.pair[1]]].forEach(([d, t]) => x.fillText(t, Math.max(10, Math.min(W - 10, cx + d[0] * r)), Math.max(8, Math.min(H - 8, cy + d[1] * r))));
+    } else { x.moveTo(0, cy); x.lineTo(W, cy); x.moveTo(cx, 0); x.lineTo(cx, H); x.stroke(); }
     // from the J point on (ST segment and T wave) the curve turns amber
     const line = (P, col, colJ, lw) => { x.lineWidth = lw; x.lineJoin = 'round'; let last = null, cc = null;
       P.forEach((p, i) => { const s = D.seg[i]; if (!s || !S.cv.win[s]) { if (cc) x.stroke(); last = null; cc = null; return; }
@@ -2365,6 +2370,20 @@ function cvLeadDir(l) {   // unit lead direction in world mm (x anatomic left, y
   const e = S.H.electrodes, m = (p, q) => [0, 1, 2].map(c => (p[c] + q[c]) / 2), W = cvWCT();
   const d = { I: sub(e.LA, e.RA), II: sub(e.LL, e.RA), III: sub(e.LL, e.LA), aVR: sub(e.RA, m(e.LA, e.LL)), aVL: sub(e.LA, m(e.RA, e.LL)), aVF: sub(e.LL, m(e.RA, e.LA)) }[l] || (e[l] ? sub(e[l], W) : [1, 0, 0]);
   return norm(d);
+}
+// V2-group panels drawn anatomically: each panel is the plane of V2 and a limb lead, turned within that plane so the
+// limb lead lies at its own frontal-plane (hexaxial) angle - I to the right, II 60° and III 120° below it, aVF down,
+// aVL 30° up, aVR 150° - and V2 at its true angle from that lead. Each lead's value runs along its own axis, so the loop sits at its anatomical angle. Returns the two screen
+// unit vectors (x right, y down).
+function cvAnatPanel(pair) {
+  if (pair[0] !== 'V2' || !CV_GROUPS.V2.some(q => q[1] === pair[1]) || !S.H) return null;
+  const key = pair.join('|'); (S.cv.anat = S.cv.anat || {}); if (S.cv.anat[key]) return S.cv.anat[key];
+  const dA = cvLeadDir(pair[0]), dB = cvLeadDir(pair[1]);
+  const phi = Math.atan2(-dB[1], dB[0]), th = Math.acos(Math.max(-1, Math.min(1, dot(dA, dB))));   // limb lead in the frontal plane (y down); V2-limb angle
+  // every plane is seen from the same side (from below and the patient's right, as Frank's horizontal plane is seen from
+  // below and his sagittal plane from the right), so no panel is a mirror image: that fixes which way V2 turns from the lead
+  const n = cross(dA, dB), v = (n[0] + n[1]) > 0 ? phi - th : phi + th;
+  return (S.cv.anat[key] = { a: [Math.cos(v), Math.sin(v)], b: [Math.cos(phi), Math.sin(phi)] });
 }
 function cvPairFrame() {
   const D = S.cv.data; G.pf = null; if (!D || !D.items || !S.H) return;
