@@ -657,7 +657,9 @@ function runScenario(sc, opt) {
   else if (pace && sc.rhythm === 'chb' && !S.ectopic) { eP = Object.assign({}, e, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e.blocks, { AVN3: 1 }) });
     S.scenTL = Object.assign({}, sc, { rhythm: 'sinus', hr: sc.atrialRate || 78 }); }
   const det = S.detail && !S.ectopic && S.detail.key === detailKey(sc);
-  if (pace) { S.refSim = HE.simulate(S.H, e); if (det) applyDetail(S.refSim, true); S.refSim.avnDelay = e.avnDelay; eP = Object.assign({}, eP, { pace }); }
+  if (pace) { S.refSim = HE.simulate(S.H, e); if (det) applyDetail(S.refSim, true); S.refSim.avnDelay = e.avnDelay; eP = Object.assign({}, eP, { pace });
+    // LBBAP paces beyond the left-bundle trunk: no retrograde conduction up it to the His bundle and right bundle
+    if (lbbapOn()) eP.blocks = Object.assign({}, eP.blocks, { LBB: 1 }); }
   S.sim = HE.simulate(S.H, eP);
   if (det) applyDetail(S.sim, !pace);
   S.sim.avnDelay = e.avnDelay; S.sim.pace = pace;
@@ -1872,9 +1874,8 @@ function labPace(e) {
   // RV pacing has little (<40 ms; van Stipdonk et al. 2015, Herweg et al. 2006/2010)
   const tV = ATRIAL_LEAD ? ATR_SENSE + L.av : 0, lvN = poleNode(L.vein, L.pole), lat = L.lat || 0;
   if (L.mode === 'lv') return [[lvN, tV + lat]];
-  const rvN = g.rv[L.rv] ?? g.rvApex;
-  if (L.mode === 'rv') return [[rvN, tV]];
-  return [[rvN, tV + Math.max(0, L.vv)], [lvN, tV + Math.max(0, -L.vv) + lat]];
+  if (L.mode === 'rv') return rvSources(g, L.rv, tV);
+  return [...rvSources(g, L.rv, tV + Math.max(0, L.vv)), [lvN, tV + Math.max(0, -L.vv) + lat]];
 }
 // Paced 12-lead read the way the CRT literature reads it (van Stipdonk, Wijers, Meine & Vernooy, J Atr Fibrillation
 // 2015; van Deursen et al. 2014; Sweeney et al. 2010/2014). Net QRS area and peak R / S per lead over the paced QRS
@@ -1886,7 +1887,10 @@ function pacedEcg(sim, ref) {
   if (!sim || !sim.ecg) return null; const Ld = sim.ecg.leads, a0 = Math.round(sim.vmin) + 3, a1 = Math.round(sim.vmax) + 12;
   const f = k => { const L = Ld[k]; let ar = 0, r = 0, sx = 0; for (let t = a0; t < a1 && t < L.length; t++) { const v = L[t]; ar += v; if (v > r) r = v; if (v < sx) sx = v; } return { ar, r, s: -sx }; };
   const m = {}; for (const k of LEADS) m[k] = f(k);
-  const v1R = m.V1.r >= m.V1.s, v1 = v1R ? (m.V1.s > 0.25 * m.V1.r ? 'Rs' : 'R') : (m.V1.r > 0.15 * m.V1.s ? 'rS' : 'QS');
+  const v1R = m.V1.r >= m.V1.s; let v1 = v1R ? (m.V1.s > 0.25 * m.V1.r ? 'Rs' : 'R') : (m.V1.r > 0.15 * m.V1.s ? 'rS' : 'QS');
+  // a terminal R wave after the S (late right-ventricular activation, the RBBB pattern of left bundle branch area pacing)
+  if (!v1R) { const L = Ld.V1; let tS = a0, mn = 0; for (let t = a0; t < a1 && t < L.length; t++) if (L[t] < mn) { mn = L[t]; tS = t; }
+    let rp = 0; for (let t = tS; t < a1 && t < L.length; t++) rp = Math.max(rp, L[t]); if (rp > 0.2 * m.V1.s && rp > 0.015) v1 = v1 === 'rS' ? 'rSr′' : 'QR'; }
   const axis = Math.round(Math.atan2(m.aVF.ar, m.I.ar) / D2R), quad = (axis >= 0 ? (axis <= 90 ? 'left inferior' : 'right inferior') : (axis >= -90 ? 'left superior' : 'right superior'));
   let tr = 0; for (let k = 1; k <= 6; k++) if (m['V' + k].ar < 0 && (k > 1 || m.V1.ar < 0)) { if (k === 1) continue; tr = k; break; }
   const level = !tr || tr >= 6 ? 'basal' : tr >= 4 ? 'mid' : 'apical';
@@ -1896,7 +1900,14 @@ function pacedEcg(sim, ref) {
 }
 function pacedEcgR(sim) { const L = sim.ecg.leads.V1; let r = 0; for (let t = Math.round(sim.vmin); t < Math.round(sim.vmax) + 12 && t < L.length; t++) r = Math.max(r, L[t]); return r; }
 // which lead each pacing source belongs to (1 = RV, 2 = LV), same order as labPace
-function paceKinds() { const L = S.lab; if (L.mode === 'off') return []; return L.mode === 'lv' ? [2] : L.mode === 'rv' ? [1] : [1, 2]; }
+function paceKinds() { const L = S.lab; if (L.mode === 'off') return []; const r = L.rv === 'lbbap' ? [1, 1] : [1]; return L.mode === 'lv' ? [2] : L.mode === 'rv' ? r : [...r, 2]; }
+// the "RV lead" as pacing sources. LBBAP (Huang et al. 2017; Huang, Circulation 2025): the lead is screwed through the
+// septum from the RV side until its tip lies under the left-septal endocardium, beyond the site of block in the left
+// bundle. Nonselective LBB pacing, the usual result: the left bundle (here at its division into the fascicles) and the
+// left-septal myocardium at the tip are captured together. Retrograde conduction up the left bundle to the His bundle and
+// right bundle is not modelled (the right ventricle activates late, across the septum: the RBBB pattern in V1).
+const lbbapOn = () => S.lab.mode !== 'off' && S.lab.mode !== 'lv' && S.lab.rv === 'lbbap';
+function rvSources(g, rv, t) { if (rv === 'lbbap' && g.lbb != null) return [[g.rv.lbbap, t], [S.H.N + g.lbb, t]]; return [[g.rv[rv] ?? g.rvApex, t]]; }
 // pacing artefacts: a 2 ms biphasic spike per stimulus, sign and size from the cathode -> anode direction projected on
 // each lead axis (anode: RV coil / can region, approximated by the ventricular centroid)
 function addSpikes(sim, pace) {
@@ -1904,7 +1915,7 @@ function addSpikes(sim, pace) {
   const ax = { I: [1, 0, 0], II: [c60, -s60, 0], III: [-c60, -s60, 0], aVR: [-0.866, 0.5, 0], aVL: [0.866, 0.5, 0], aVF: [0, -1, 0] };
   for (let k = 1; k <= 6; k++) { const e = el['V' + k]; ax['V' + k] = norm(sub(e, C)); }
   sim.spikeAt = [];
-  for (const [n, t] of pace) {
+  for (const [n, t] of pace) { if (n >= H.N) continue;
     const d = norm(sub(C, [H.pos[3*n], H.pos[3*n+1], H.pos[3*n+2]])), b = Math.round(t); sim.spikeAt.push(b);
     for (const l of LEADS) { const L = sim.ecg.leads[l]; if (!L) continue; const a = 0.55 * (0.35 + 0.65 * Math.abs(dot(d, ax[l]))) * (dot(d, ax[l]) >= 0 ? 1 : -1);
       if (b >= 0 && b + 1 < L.length) { L[b] += a; L[b + 1] += a * 0.55; if (b + 2 < L.length) L[b + 2] -= a * 0.15; } }
@@ -1951,7 +1962,7 @@ function updateLegend() {
     set(r(Rg.v1) + ' ms', r(Rg.v0) + '', r(Rg.a0) + ' ms');   // ms from P onset; ventricles above the gap, atria below
     $('#lg-key').innerHTML = `<span><i style="background:${sw(0.85)}"></i>Ventricles ${r(Rg.v0)}–${r(Rg.v1)}</span><span><i style="background:${sw(0.15)}"></i>Atria ${r(Rg.a0)}–${r(Rg.a1)}</span>`; }
   else if (S.cond && S.cond.origin) { $('.lv', box).hidden = true; c.style.display = 'none';
-    $('#lg-key').innerHTML = [['o-int', 'Intrinsic'], ['o-rv', 'RV'], ['o-lv', 'LV']].filter((_, k) => S.cond.share[k] > 0).map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join('') + '<span><i style="background:#fff7e0"></i>Fusion</span>'; return; }
+    $('#lg-key').innerHTML = [['o-int', 'Intrinsic'], ['o-rv', S.lab.rv === 'lbbap' ? 'LBBAP' : 'RV'], ['o-lv', 'LV']].filter((_, k) => S.cond.share[k] > 0).map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join('') + '<span><i style="background:#fff7e0"></i>Fusion</span>'; return; }
   else { const inv = f => (0.15 * Math.pow(2.5 / 0.15, f)).toFixed(1); set(inv(1) + ' m/s', inv(0.5), inv(0) + ' m/s'); }
   c.style.display = '';
 }
@@ -1980,8 +1991,10 @@ const LONG_SEG = zn => zn < 100 / 3 ? 'apical' : zn < 200 / 3 ? 'mid' : 'basal';
 const POLES = [['D1', 0], ['M2', 20], ['M3', 30], ['P4', 47]];
 const LV_TIP_ZN = 30;
 const VNAME = Object.fromEntries(VEINS.map(v => [v[0], v[1]]));
-// RV lead sites: the apex, the RV side of the septum at three levels (zn), and the outflow tract
-const RV_SITES = [['apex', 'Apex'], ['lsep', 'Low septum', 25], ['msep', 'Mid septum', 50], ['hsep', 'High septum', 75]];
+// RV lead sites: the apex, the RV side of the septum at three levels (zn), and left bundle branch area pacing (LBBAP),
+// the lead through the septum to the left bundle. Paced QRS in AV block (Yang et al. 2024): RV apex 165, RV septum 148,
+// LBBAP 114 ms; this model, complete heart block: 151, 139 (mid septum), 118
+const RV_SITES = [['apex', 'Apex'], ['lsep', 'Low septum', 25], ['msep', 'Mid septum', 50], ['hsep', 'High septum', 75], ['lbbap', 'LBBAP']];
 function labGeo() {
   if (S.lab.geo) return S.lab.geo;
   const H = S.H, A = H.A, P = H.pos, N = H.N, V = G.P, sn = A.snode;
@@ -2046,6 +2059,15 @@ function labGeo() {
   const nearC = (f) => { const c = cen(f); if (!c) return -1; let b = -1, bd = Infinity; for (let i = 0; i < N; i++) if (f(i)) { const d = (P[3*i] - c[0]) ** 2 + (P[3*i+1] - c[1]) ** 2 + (P[3*i+2] - c[2]) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
   const rv = { apex: rvApex };
   for (const [k, , zn] of RV_SITES) if (zn != null) { const n = nearC(i => A.typ[i] === 3 && A.endo[i] === 2 && Math.abs(A.zn[i] - zn) < 6); rv[k] = n >= 0 ? n : rvApex; }
+  // LBBAP: the target is the left bundle just beyond its trunk (~1 cm below the His bundle), where it divides into the
+  // fascicles; the lead tip is the left-septal (LV endocardial) node there, and it enters the septum at the RV-side
+  // node nearest the tip
+  let lbb = null; { const into = {}, out = {}; for (let k = 0; k < A.cs_e.length; k += 2) { const a = A.cs_e[k], b = A.cs_e[k + 1], c = A.cs_c[k / 2]; (out[a] = out[a] || []).push(c); (into[b] = into[b] || []).push(c); }
+    for (const n in into) if (into[n].includes(4) && (out[n] || []).some(c => c >= 5 && c <= 7)) { lbb = +n; break; } }
+  let lbbEntry = null;
+  if (lbb != null) { const q = [H.cpos[3*lbb], H.cpos[3*lbb+1], H.cpos[3*lbb+2]], nearest = f => { let b = -1, bd = Infinity; for (let i = 0; i < N; i++) if (f(i)) { const d = (P[3*i] - q[0]) ** 2 + (P[3*i+1] - q[1]) ** 2 + (P[3*i+2] - q[2]) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+    rv.lbbap = nearest(i => A.typ[i] === 3 && A.endo[i] === 1); lbbEntry = nearest(i => A.typ[i] === 3 && A.endo[i] === 2); }
+  if (rv.lbbap == null || rv.lbbap < 0) { rv.lbbap = rv.msep; lbb = null; }
   // the coronary venous tree for display (venogram-style, colour per vein as in CRT teaching): CS from the ostium to the
   // valve of Vieussens, great cardiac vein on to the anterior interventricular groove, and each branch from its takeoff
   // down the wall (middle cardiac vein and AIV to near the apex)
@@ -2064,7 +2086,7 @@ function labGeo() {
     { n: 'Lateral vein', c: ACC, w: 2.0, pts: branch(0.5, 22) },
     { n: 'Anterolateral vein', c: ACC, w: 1.9, pts: branch(0.7, 24) },
     { n: 'Anterior interventricular vein', c: OFF, w: 2.3, pts: branch(1, 10) } ];
-  return (S.lab.geo = { rvApex, rv, nodes, veins, ring, ringAt, ringLen, sVV, os, apex, ax, tree });
+  return (S.lab.geo = { rvApex, rv, lbb, lbbEntry, nodes, veins, ring, ringAt, ringLen, sVV, os, apex, ax, tree });
 }
 // transvenous route shared by both leads, from the model's own anatomy: down the superior vena cava (the centre line
 // of the vessel mesh just above the right atrium), into the RA cavity; and the tricuspid valve, the middle of the ring
@@ -2120,11 +2142,13 @@ function buildLeadGeom() {
   for (const [pl] of POLES) { const p = vn.poles[pl], on = pl === L.pole; pts.push(...p); col.push(...(on ? PAL.cream : [0.78, 0.74, 0.66])); sz.push(on ? 4.6 : 3.0); }
   }
   if (L.mode === 'biv' || L.mode === 'rv') {
-    const rn = g.rv[L.rv] ?? g.rvApex;
-    // down the SVC, through the RA cavity, across the tricuspid valve, then through the RV cavity to the chosen site
-    const VR = venousRoute(), rv = [P[3*rn], P[3*rn+1], P[3*rn+2]], lerp = (a, b, f) => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * f);
-    const inRA = lerp(VR.ra, VR.tv, 0.45), inRV = lerp(lerp(VR.tv, rv, 0.5), VR.rvCav, 0.5);
-    const rvl = smooth([VR.svcTop, VR.junction, inRA, VR.tv, inRV, rv], 3);
+    const lb = L.rv === 'lbbap' && g.lbbEntry != null, rn = lb ? g.lbbEntry : (g.rv[L.rv] ?? g.rvApex);
+    // down the SVC, through the RA cavity, across the tricuspid valve, then through the RV cavity to the chosen site;
+    // LBBAP: on from the RV septal surface, perpendicular through the septum to the tip under the left-septal endocardium
+    const VR = venousRoute(), lerp = (a, b, f) => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * f), pt = n => [P[3*n], P[3*n+1], P[3*n+2]];
+    let rv = pt(rn); const inRA = lerp(VR.ra, VR.tv, 0.45), inRV = lerp(lerp(VR.tv, rv, 0.5), VR.rvCav, 0.5);
+    let rvl = smooth([VR.svcTop, VR.junction, inRA, VR.tv, inRV, rv], 3);
+    if (lb) { const tip = pt(g.rv.lbbap), pre = lerp(rv, sub(rv, sub(tip, rv)), 0.6); rvl = smooth([VR.svcTop, VR.junction, inRA, VR.tv, inRV, pre], 3).concat([rv, tip]); rv = tip; }
     (G.leadPath = G.leadPath || {}).rv = rvl; line(rvl, [(LT ? 0.28 : 0.45), (LT ? 0.47 : 0.6), (LT ? 0.5 : 0.62)], 1.6); pts.push(...rv); col.push(...PAL.cream); sz.push(4.6);
   }
   const p = new Float32Array(pts), c = new Float32Array(col), s = new Float32Array(sz);
@@ -2166,7 +2190,7 @@ function labUpdate() {
   const pe = L.mode === 'off' ? null : pacedEcg(S.sim, S.refSim), eb = $('#lab-ecg');
   if (!pe) eb.innerHTML = '';
   else { const chip = (k, v, t) => `<span title="${t || ''}"><i>${k}</i>${v}</span>`, ax = `${pe.axis > 0 ? '+' : ''}${pe.axis}°`;
-    eb.innerHTML = chip('V1', pe.v1, pe.v1R ? 'dominant R: LV free-wall contribution' : 'no dominant R') + chip('Axis', ax, pe.quad)
+    eb.innerHTML = chip('V1', pe.v1, pe.v1R ? 'dominant R: LV free-wall contribution' : /r′|QR/.test(pe.v1) ? 'terminal R: the right ventricle activates late (RBBB pattern), as expected with LBBAP' : 'no dominant R') + chip('Axis', ax, pe.quad)
       + (L.mode === 'lv' ? chip('Transition', pe.tr ? 'V' + pe.tr : 'none', `${pe.level} lead position by the precordial transition`) + chip('Site', `${pe.level}, ${pe.aVFneg ? 'inferior' : 'anterior'}`, 'van Deursen 2014: aVF and precordial transition')
         : L.mode === 'biv' && pe.fusion ? chip('Fusion', 'type ' + pe.fusion, ['', 'increased or dominant R in V1-V2', 'QS with a narrower QRS', 'QS with a wider QRS'][pe.fusion] + ' (Sweeney 2014)') : ''); }
   const sh = S.cond && S.cond.share ? S.cond.share : [1, 0, 0], el = $('#lab-share').children; for (let k = 0; k < 3; k++) el[k].style.width = (sh[k] * 100).toFixed(1) + '%';
@@ -2254,9 +2278,10 @@ async function labSuggest() {
   const key = JSON.stringify([S.scen, S.lab.av, S.lab.rv, S.lab.lat]); if (S.lab.sugKey === key) return; S.lab.sugKey = key;
   const box = $('#lab-sug'); box.innerHTML = '<div class="wait">…</div>';
   const e0 = toEngine(S.scen); if (S.scen.rhythm === 'chb') Object.assign(e0, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e0.blocks, { AVN3: 1 }) });
-  const tV = ATRIAL_LEAD ? ATR_SENSE + S.lab.av : 0, g = labGeo(), intr = ATRIAL_LEAD ? intrinsicSources(e0) : [], res = [], lat = S.lab.lat || 0, rvN = g.rv[S.lab.rv] ?? g.rvApex;
+  if (S.lab.rv === 'lbbap') e0.blocks = Object.assign({}, e0.blocks, { LBB: 1 });   // no retrograde conduction up the left bundle (as in runScenario)
+  const tV = ATRIAL_LEAD ? ATR_SENSE + S.lab.av : 0, g = labGeo(), intr = ATRIAL_LEAD ? intrinsicSources(e0) : [], res = [], lat = S.lab.lat || 0;
   const actOnly = pace => { const p = HE.baseParams(S.H, e0); if (!ATRIAL_LEAD || ['focal', 'vt', 'chb'].includes(e0.rhythm)) p.cv[S.H.CL.AVN] = 0; p.sources = (intr || []).concat(pace); return HE.solve(S.H, p); };
-  const score = (v, pl, m, vv) => { const lv = g.nodes[v][pl], pace = m === 'biv' ? [[rvN, tV + Math.max(0, vv)], [lv, tV + Math.max(0, -vv) + lat]] : [[lv, tV + lat]];
+  const score = (v, pl, m, vv) => { const lv = g.nodes[v][pl], pace = m === 'biv' ? [...rvSources(g, S.lab.rv, tV + Math.max(0, vv)), [lv, tV + Math.max(0, -vv) + lat]] : [[lv, tV + lat]];
     const a = actMetrics(actOnly(pace)); return { v, pl, m, vv, q: a.qrs, lag: a.lag, inter: a.inter, s: Math.abs(a.lag) + Math.abs(a.inter) + 0.5 * a.qrs }; };
   let n = 0;
   // BiV only: without an atrial lead there is no intrinsic conduction for LV-only pacing to fuse with
