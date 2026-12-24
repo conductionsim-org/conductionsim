@@ -601,12 +601,23 @@ function calibrate() {
   const H = S.H;
   const r0 = HE.simulate(H, { avnDelay: 0 });
   S.prBase = r0.vmin;                 // P onset (sinus node, t=0) to QRS onset with zero nodal delay
-  S.qtBase = (r0.rmax + 25) - r0.vmin; // model QT with default APD
+  S.qtBase = measureQT(r0); // model QT with default APD, measured on its own EKG as a reader would (tangent method)
   // gain: normal lead II R ≈ 1.0 mV
   let mx = 0; const L = r0.ecg.leads.II; for (let b = Math.floor(r0.vmin); b < r0.vmax + 10; b++) mx = Math.max(mx, Math.abs(L[b]));
   H.gain = 1.0 / (mx || 1);
 }
 
+// QT of a simulated beat, read the way a person reads it: QRS onset to where the tangent on the steepest T-wave
+// downslope meets the baseline, in II and V5 (the longer of the two)
+function measureQT(sim) {
+  let best = 0;
+  for (const l of ['II', 'V5']) { const L = sim.ecg.leads[l]; if (!L) continue; let tp = 0, ti = 0;
+    for (let t = Math.round(sim.vmax) + 60; t < L.length - 3; t++) if (Math.abs(L[t]) > Math.abs(tp)) { tp = L[t]; ti = t; }
+    if (!tp) continue; const sg = Math.sign(tp); let ms = 0, mi = ti;
+    for (let t = ti; t < L.length - 3; t++) { const d = (L[t + 2] - L[t - 2]) / 4 * sg; if (d < ms) { ms = d; mi = t; } }
+    if (ms < 0) best = Math.max(best, mi - L[mi] * sg / ms - sim.vmin); }
+  return best || (sim.rmax + 25 - sim.vmin);
+}
 function toEngine(sc) {
   const conducted = ['af', 'sinus', 'afl', 'wenck', 'mobitz2', 'avb2', 'pac'];
   const e = { rhythm: conducted.includes(sc.rhythm) ? 'sinus' : sc.rhythm, blocks: sc.blocks || {}, myoCV: sc.myoCV, septSlow: sc.septSlow, lvSlow: sc.lvSlow, focus: sc.focus };
@@ -616,7 +627,9 @@ function toEngine(sc) {
   if (sc.rhythm === 'avnrt') e.vaDelay = sc.vaDelay;
   if (sc.rhythm === 'chb' && !(e.focus && e.focus.length)) e.focus = sc.escape === 'ventricular' ? [firstInSegments([22])] : [S.H.N + 3]; // escape focus
   const rr = 60000 / (sc.hr || 70);
-  const qt = sc.qt || 400 * Math.sqrt(rr / 1000);
+  // QT follows the rate as in healthy adults (Framingham: QT = 400 ms - 0.154·(1000 - RR), QTc 400 at 60/min), so
+  // Bazett's QTc creeps up at fast rates and down at slow ones, as it does in people; a measured QT (upload) wins
+  const qt = sc.qt || 400 - 0.154 * (1000 - rr);
   e.repol = { apdV: Math.max(150, 270 + (qt - S.qtBase)) };
   // atrial APD shortens with rate: the Ta wave lasts ~310 ms in AV block at atrial rates near 75/min and ~240 ms in
   // sinus tachycardia at ~110/min, with its peak ~170 ms after the end of P (Bhardwaj et al. 2026, their ref. 27)
@@ -1570,14 +1583,15 @@ function drawCompare() {
     if (ref) { const R = ref.ecg.leads[l]; x.strokeStyle = (LT ? 'rgba(0,172,177,.65)' : 'rgba(0,172,177,.75)'); x.lineWidth = 1.1; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(R.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - R[b] * gl * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke(); }
     const L = sim.ecg.leads[l]; x.strokeStyle = (LT ? '#015d67' : '#87e4db'); x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * gl * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
   }
-  // QTc scale under the bottom row: from QRS onset, where the T wave would end for each QTc (Bazett, QT = QTc·√RR) at the
-  // current rate, so it slides with the beat as the rate changes. Faint dots every 10 ms of QTc, ticks at 400/450/500.
+  // QTc scale under the bottom row: from QRS onset, where the T wave would end for each QTc at the current rate, so it
+  // slides with the beat as the rate changes. Fridericia (QT = QTc·∛RR): unlike Bazett it holds steady across rates, so a
+  // normal heart reads ~400 at 40 or 150/min. Faint dots every 10 ms of QTc, ticks at 400/450/500.
   { const O = S.timeline && S.timeline.onsets, rr = O && O.length > 2 ? (O[O.length - 1] - O[0]) / (O.length - 1) * 1000 : 60000 / Math.max(20, scenRate(S.scen || {}));
-    const k = Math.sqrt(rr / 1000), col = LT ? '1,93,103' : '153,189,193', r = rows - 1, yb = r * ch + ch - (rows === 1 ? 10 : 6);
+    const k = Math.cbrt(rr / 1000), col = LT ? '1,93,103' : '153,189,193', r = rows - 1, yb = r * ch + ch - (rows === 1 ? 10 : 6);
     x.font = (rows === 1 ? '9px' : '8px') + ' system-ui'; x.textAlign = 'center';
     for (let c = 0; c < cols; c++) { const ox = c * cw, X = t => ox + (t - t0) / span * cw, x0 = X(sim.vmin);
       x.strokeStyle = `rgba(${col},.3)`; x.lineWidth = 1; x.beginPath(); x.moveTo(x0, yb - 4); x.lineTo(x0, yb + 3); x.stroke();
-      x.fillStyle = `rgba(${col},.4)`; x.textAlign = 'right'; x.fillText('QTc', x0 - 3, yb + 3); x.textAlign = 'center';
+      x.fillStyle = `rgba(${col},.4)`; x.textAlign = 'right'; x.fillText('QTcF', x0 - 3, yb + 3); x.textAlign = 'center';
       const lab = rows === 1 || cw > 140, step = (X(sim.vmin + 50 * k) - X(sim.vmin)) < 24 ? 100 : 50;   // label spacing that fits
       for (let q = 340; q <= 560; q += 10) { const xx = X(sim.vmin + q * k); if (xx > ox + cw - 4) break; const big = q % 50 === 0;
         x.fillStyle = `rgba(${col},${big ? .45 : .25})`;
