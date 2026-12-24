@@ -628,7 +628,7 @@ function toEngine(sc) {
   if (sc.rhythm === 'chb' && !(e.focus && e.focus.length)) e.focus = sc.escape === 'ventricular' ? [firstInSegments([22])] : [S.H.N + 3]; // escape focus
   const rr = 60000 / (sc.hr || 70);
   // QT follows the rate as in healthy adults (Framingham: QT = 400 ms - 0.154·(1000 - RR), QTc 400 at 60/min), so
-  // Bazett's QTc creeps up at fast rates and down at slow ones, as it does in people; a measured QT (upload) wins
+  // Fridericia QTc stays near 400 across rates; a measured QT (upload) wins
   const qt = sc.qt || 400 - 0.154 * (1000 - rr);
   e.repol = { apdV: Math.max(150, 270 + (qt - S.qtBase)) };
   // atrial APD shortens with rate: the Ta wave lasts ~310 ms in AV block at atrial rates near 75/min and ~240 ms in
@@ -1584,9 +1584,9 @@ function drawCompare() {
     const L = sim.ecg.leads[l]; x.strokeStyle = (LT ? '#015d67' : '#87e4db'); x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * gl * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
   }
   // QTc scale under the bottom row: from QRS onset, where the T wave would end for each QTc at the current rate, so it
-  // slides with the beat as the rate changes. Bazett (QT = QTc·√RR). Faint dots every 10 ms of QTc, ticks at 400/450/500.
+  // slides with the beat as the rate changes. Fridericia (QT = QTc·∛RR). Faint dots every 10 ms of QTc, ticks at 400/450/500.
   { const O = S.timeline && S.timeline.onsets, rr = O && O.length > 2 ? (O[O.length - 1] - O[0]) / (O.length - 1) * 1000 : 60000 / Math.max(20, scenRate(S.scen || {}));
-    const k = Math.sqrt(rr / 1000), col = LT ? '1,93,103' : '153,189,193', r = rows - 1, yb = r * ch + ch - (rows === 1 ? 10 : 6);
+    const k = Math.cbrt(rr / 1000), col = LT ? '1,93,103' : '153,189,193', r = rows - 1, yb = r * ch + ch - (rows === 1 ? 10 : 6);
     x.font = (rows === 1 ? '9px' : '8px') + ' system-ui'; x.textAlign = 'center';
     for (let c = 0; c < cols; c++) { const ox = c * cw, X = t => ox + (t - t0) / span * cw, x0 = X(sim.vmin);
       x.strokeStyle = `rgba(${col},.3)`; x.lineWidth = 1; x.beginPath(); x.moveTo(x0, yb - 4); x.lineTo(x0, yb + 3); x.stroke();
