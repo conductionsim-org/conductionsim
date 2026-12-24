@@ -1584,14 +1584,13 @@ function drawCompare() {
     const L = sim.ecg.leads[l]; x.strokeStyle = (LT ? '#015d67' : '#87e4db'); x.lineWidth = 1.3; x.beginPath(); for (let b = Math.max(0, t0); b < Math.min(L.length, t1); b += 2) { const px = ox + (b - t0) / span * cw, py = oy - L[b] * gl * ys; b === Math.max(0, t0) ? x.moveTo(px, py) : x.lineTo(px, py); } x.stroke();
   }
   // QTc scale under the bottom row: from QRS onset, where the T wave would end for each QTc at the current rate, so it
-  // slides with the beat as the rate changes. Fridericia (QT = QTc·∛RR): unlike Bazett it holds steady across rates, so a
-  // normal heart reads ~400 at 40 or 150/min. Faint dots every 10 ms of QTc, ticks at 400/450/500.
+  // slides with the beat as the rate changes. Bazett (QT = QTc·√RR). Faint dots every 10 ms of QTc, ticks at 400/450/500.
   { const O = S.timeline && S.timeline.onsets, rr = O && O.length > 2 ? (O[O.length - 1] - O[0]) / (O.length - 1) * 1000 : 60000 / Math.max(20, scenRate(S.scen || {}));
-    const k = Math.cbrt(rr / 1000), col = LT ? '1,93,103' : '153,189,193', r = rows - 1, yb = r * ch + ch - (rows === 1 ? 10 : 6);
+    const k = Math.sqrt(rr / 1000), col = LT ? '1,93,103' : '153,189,193', r = rows - 1, yb = r * ch + ch - (rows === 1 ? 10 : 6);
     x.font = (rows === 1 ? '9px' : '8px') + ' system-ui'; x.textAlign = 'center';
     for (let c = 0; c < cols; c++) { const ox = c * cw, X = t => ox + (t - t0) / span * cw, x0 = X(sim.vmin);
       x.strokeStyle = `rgba(${col},.3)`; x.lineWidth = 1; x.beginPath(); x.moveTo(x0, yb - 4); x.lineTo(x0, yb + 3); x.stroke();
-      x.fillStyle = `rgba(${col},.4)`; x.textAlign = 'right'; x.fillText('QTcF', x0 - 3, yb + 3); x.textAlign = 'center';
+      x.fillStyle = `rgba(${col},.4)`; x.textAlign = 'right'; x.fillText('QTc', x0 - 3, yb + 3); x.textAlign = 'center';
       const lab = rows === 1 || cw > 140, step = (X(sim.vmin + 50 * k) - X(sim.vmin)) < 24 ? 100 : 50;   // label spacing that fits
       for (let q = 340; q <= 560; q += 10) { const xx = X(sim.vmin + q * k); if (xx > ox + cw - 4) break; const big = q % 50 === 0;
         x.fillStyle = `rgba(${col},${big ? .45 : .25})`;
