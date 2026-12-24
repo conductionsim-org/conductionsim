@@ -278,3 +278,10 @@ a{color:#1f6c75}
 .lab-ven{display:flex;flex-wrap:wrap;gap:3px 10px;margin:0 0 8px;font-size:10.5px;color:var(--mu)}.lab-ven:empty{display:none}
 .lab-ven span{display:inline-flex;align-items:center;gap:4px}.lab-ven i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .lab.vlab{border-left-width:3px;font-size:10.5px}
+/* logo menu: ConductionSim.org, About */
+button.brand{background:none;border:0;padding:0;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.brand-menu{position:fixed;top:44px;left:12px;display:flex;flex-direction:column;padding:6px;min-width:170px;z-index:30}
+.brand-menu[hidden]{display:none}
+.brand-menu a{display:block;padding:9px 12px;border-radius:8px;color:var(--tx);text-decoration:none;font-size:14px}
+.brand-menu a:hover,.brand-menu a:focus-visible{background:color-mix(in srgb,var(--tx) 8%,transparent);outline:none}
+@media (max-width:820px){.brand-menu{top:46px;left:10px}.brand-menu a{padding:11px 14px;font-size:15px}}

@@ -10,8 +10,8 @@
 <link rel="canonical" href="https://conductionsim.org/">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="ConductionSim — 12-lead EKG to 3D cardiac conduction"><meta property="og:description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim">
-<link rel="stylesheet" href="css/v2.css?v=r20261224a">
-<link rel="stylesheet" href="css/v2-light.css?v=r20261224a" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="css/v2.css?v=r20261224b">
+<link rel="stylesheet" href="css/v2-light.css?v=r20261224b" media="(prefers-color-scheme: light)">
 </head>
 <body>
 <div id="loading"><div class="pulse"></div></div>
@@ -20,7 +20,8 @@
 <div id="labels"></div><div id="view-msg"></div>
 
 <!-- top bar -->
-<a class="brand" href="./"><img src="img/favicon.svg" alt="" width="20" height="20"><span>ConductionSim</span></a>
+<button class="brand" id="brand-btn" aria-haspopup="true" aria-expanded="false" aria-controls="brand-menu"><img src="img/favicon.svg" alt="" width="20" height="20"><span>ConductionSim</span></button>
+<nav id="brand-menu" class="pop brand-menu" hidden><a href="./">ConductionSim.org</a><a href="about.html">About</a></nav>
 
 <div id="ekg-pick">
   <div class="bar">
@@ -130,13 +131,13 @@
     <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
   </div>
 </div>
-<script src="js/engine.js?v=r20261224a"></script>
-<script src="js/digitizer.js?v=r20261224a"></script>
-<script src="js/tracenet.js?v=r20261224a"></script>
-<script src="js/interpret.js?v=r20261224a"></script>
-<script src="js/ekgshare.js?v=r20261224a"></script>
-<script src="js/vcgmath.js?v=r20261224a"></script>
-<script src="assets/torso.js?v=r20261224a"></script>
-<script src="js/v2.js?v=r20261224a"></script>
+<script src="js/engine.js?v=r20261224b"></script>
+<script src="js/digitizer.js?v=r20261224b"></script>
+<script src="js/tracenet.js?v=r20261224b"></script>
+<script src="js/interpret.js?v=r20261224b"></script>
+<script src="js/ekgshare.js?v=r20261224b"></script>
+<script src="js/vcgmath.js?v=r20261224b"></script>
+<script src="assets/torso.js?v=r20261224b"></script>
+<script src="js/v2.js?v=r20261224b"></script>
 </body>
 </html>

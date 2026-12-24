@@ -1716,6 +1716,11 @@ function frame(now) {
 
 function bindUI() {
   bindBpm();
+  // the logo opens a small menu (site home, About): the footer link is hidden on phones
+  { const b = $('#brand-btn'), m = $('#brand-menu'), set = o => { m.hidden = !o; b.setAttribute('aria-expanded', o); };
+    b.onclick = e => { e.stopPropagation(); set(m.hidden); };
+    document.addEventListener('pointerdown', e => { if (!m.hidden && !m.contains(e.target) && !b.contains(e.target)) set(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) { set(false); b.focus(); } }); }
   $('#btn-play').onclick = () => { S.playing = !S.playing; syncPlay(); };
   // playback speed: slow motion (to follow the activation wave) or real time (the heart beats at the set rate)
   const SLOW = 0.1, spd = $('#btn-spd');
