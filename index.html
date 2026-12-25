@@ -10,8 +10,8 @@
 <link rel="canonical" href="https://conductionsim.org/">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="ConductionSim.org — 12-lead EKG to 3D cardiac conduction"><meta property="og:description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim.org">
-<link rel="stylesheet" href="css/v2.css?v=r20261224f">
-<link rel="stylesheet" href="css/v2-light.css?v=r20261224f" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="css/v2.css?v=r20261224g">
+<link rel="stylesheet" href="css/v2-light.css?v=r20261224g" media="(prefers-color-scheme: light)">
 </head>
 <body>
 <div id="loading"><div class="pulse"></div></div>
@@ -29,7 +29,7 @@
     <button id="btn-spd" aria-label="Playback speed: slow motion. Switch to real time" title="Real time (1×) or slow motion">0.1×</button>
     <button id="pick-btn" aria-haspopup="listbox" aria-expanded="false"><span id="pick-name">Normal sinus rhythm</span></button>
   </div>
-  <div id="bpm" class="bpm"><output id="bpm-val" for="bpm-in">68</output><span class="u">bpm</span><input id="bpm-in" type="range" min="30" max="220" step="1" value="68" aria-label="Heart rate, beats per minute"></div>
+  <div id="bpm" class="bpm"><output id="bpm-val" for="bpm-in">72</output><span class="u">bpm</span><input id="bpm-in" type="range" min="30" max="220" step="1" value="72" aria-label="Heart rate, beats per minute"></div>
   <div id="pick-menu" class="pop" hidden>
     <label class="upl" for="file"><b>Upload EKG</b></label>
     <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" hidden>
@@ -131,13 +131,13 @@
     <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
   </div>
 </div>
-<script src="js/engine.js?v=r20261224f"></script>
-<script src="js/digitizer.js?v=r20261224f"></script>
-<script src="js/tracenet.js?v=r20261224f"></script>
-<script src="js/interpret.js?v=r20261224f"></script>
-<script src="js/ekgshare.js?v=r20261224f"></script>
-<script src="js/vcgmath.js?v=r20261224f"></script>
-<script src="assets/torso.js?v=r20261224f"></script>
-<script src="js/v2.js?v=r20261224f"></script>
+<script src="js/engine.js?v=r20261224g"></script>
+<script src="js/digitizer.js?v=r20261224g"></script>
+<script src="js/tracenet.js?v=r20261224g"></script>
+<script src="js/interpret.js?v=r20261224g"></script>
+<script src="js/ekgshare.js?v=r20261224g"></script>
+<script src="js/vcgmath.js?v=r20261224g"></script>
+<script src="assets/torso.js?v=r20261224g"></script>
+<script src="js/v2.js?v=r20261224g"></script>
 </body>
 </html>

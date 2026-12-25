@@ -1683,7 +1683,7 @@ function scenarioFromPanel() {
 }
 
 const DEMOS = {
-  normal: { label: 'Normal sinus rhythm', sc: { rhythm: 'sinus', hr: 68, pr: 160 }, note: 'SA node → atria (Bachmann’s bundle) → AV node delay → His → bundle branches → Purkinje. Earliest LV activation mid-septum, latest posterobasal LV (Durrer; Kloosterman 2025).' },
+  normal: { label: 'Normal sinus rhythm', sc: { rhythm: 'sinus', hr: 72, pr: 160 }, note: 'SA node → atria (Bachmann’s bundle) → AV node delay → His → bundle branches → Purkinje. Earliest LV activation mid-septum, latest posterobasal LV (Durrer; Kloosterman 2025).' },
   avb1: { label: 'First-degree AV block', sc: { rhythm: 'sinus', hr: 64, pr: 280 }, note: 'Prolonged AV-nodal delay (PR 280 ms); ventricular sequence unchanged.' },
   // LBBB as seen in CRT candidates: transseptal conduction 40-50 ms, longer in heart failure, then ~50 ms to the
   // posterolateral endocardium and ~50 ms more through its wall (van Stipdonk et al. 2015). Here, as in a failing left
