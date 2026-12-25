@@ -1209,8 +1209,13 @@ function fieldLeads(T, repol, b0, nb) {
   [V1, V2, V3, V4, V5, V6].forEach((v, k) => { out['V' + (k + 1)] = mk(b => v[b]); });
   return out;
 }
+// limits on the regional fit, in ms. Validation (Dec 2026): wider limits let the fit match the EKG by distorting the map;
+// ±10 ms activation and ±12 ms recovery keep the QRS match near 0.98 and the ST-T match near 0.95 while the maps stay close
+// to the whole-heart fit. window.__FITCFG overrides (tests only)
+const FIT_LIM = () => Object.assign({ aLo: -10, aHi: 10, rLo: -12, rHi: 12, lamA: 0, lamR: 0 }, window.__FITCFG || {});
+const rmsOf = d => { let s = 0; for (const v of d) s += v * v; return Math.sqrt(s / (d.length || 1)); };
 async function fitDetail(fit) {
-  const H = S.H, A = H.A, N = H.N, m = S.meas; if (!m || !m.ok) return null;
+  const H = S.H, A = H.A, N = H.N, m = S.meas, FL = FIT_LIM(); if (!m || !m.ok) return null;
   HE.setOrientation(H, S.orient || null);
   const sim = HE.simulate(H, toEngine(fit.sc)), lag = fit.lag || 0, v0 = Math.round(sim.vmin), SW = segWeights();
   // recorded windows (1 ms steps from 10 ms before QRS onset): QRS, and onset .. T end + 60 ms for the ST-T
@@ -1234,7 +1239,7 @@ async function fitDetail(fit) {
       for (const l of col) if (Lm[l]) out[l] = Lm[l].subarray(PD + bsh, PD + bsh + nb); }
     return out; };
   const evalQ = () => { const T = atOf(); let a = Infinity, b = -Infinity; for (let i = 0; i < N; i++) if (A.typ[i] <= 3) { if (T[i] < a) a = T[i]; if (T[i] > b) b = T[i]; }
-    return score(shiftL(fieldLeads(T, false, v0 - 10 + lag - PD, Wq + 10 + 2 * PD), Wq + 10, MQ), MQ) - 0.006 * Math.max(0, Math.abs(b - a - qw) - 8); };
+    return score(shiftL(fieldLeads(T, false, v0 - 10 + lag - PD, Wq + 10 + 2 * PD), Wq + 10, MQ), MQ) - 0.006 * Math.max(0, Math.abs(b - a - qw) - 8) - FL.lamA * rmsOf(dA); };
   let n = 0;
   const search = async (d, f, steps, lo, hi, label) => {
     let cur = f();
@@ -1247,13 +1252,13 @@ async function fitDetail(fit) {
   };
   const pure = (Lm, Mm) => { let s = 0; for (const l of leads) s += corr(Lm[l], Mm[l]); return s / leads.length; };
   const pureQ = () => pure(shiftL(fieldLeads(atOf(), false, v0 - 10 + lag - PD, Wq + 10 + 2 * PD), Wq + 10, MQ), MQ);
-  const q0 = pureQ(); await search(dA, evalQ, [15, 8, 4, 2], -25, 60, 'regional activation'); const q1 = pureQ();
+  const q0 = pureQ(); await search(dA, evalQ, [15, 8, 4, 2], FL.aLo, FL.aHi, 'regional activation'); const q1 = pureQ();
   let t0 = null, t1 = null;
   if (MT[leads[0]].length > 40) {
     const atF = atOf();
-    const evalT = () => { field(dR, fR); const R = new Float32Array(N); for (let i = 0; i < N; i++) R[i] = A.typ[i] <= 3 ? atF[i] + apd0[i] + fR[i] : Infinity; return score(shiftL(fieldLeads(R, true, v0 + lag + tS - PD, Wt - tS + 2 * PD), Wt - tS, MT), MT); };
+    const evalT = () => { field(dR, fR); const R = new Float32Array(N); for (let i = 0; i < N; i++) R[i] = A.typ[i] <= 3 ? atF[i] + apd0[i] + fR[i] : Infinity; return score(shiftL(fieldLeads(R, true, v0 + lag + tS - PD, Wt - tS + 2 * PD), Wt - tS, MT), MT) - FL.lamR * rmsOf(dR); };
     const pureT = () => { field(dR, fR); const R = new Float32Array(N); for (let i = 0; i < N; i++) R[i] = A.typ[i] <= 3 ? atF[i] + apd0[i] + fR[i] : Infinity; return pure(shiftL(fieldLeads(R, true, v0 + lag + tS - PD, Wt - tS + 2 * PD), Wt - tS, MT), MT); };
-    t0 = pureT(); await search(dR, evalT, [40, 20, 10, 5], -120, 120, 'regional recovery'); t1 = pureT();
+    t0 = pureT(); await search(dR, evalT, [40, 20, 10, 5], FL.rLo, FL.rHi, 'regional recovery'); t1 = pureT();
   }
   field(dA, fA); field(dR, fR);
   return { key: detailKey(fit.sc), dA: Float32Array.from(fA), dR: Float32Array.from(fR), vmin: sim.vmin, q0, q1, t0, t1 };
@@ -1412,7 +1417,7 @@ async function analyseImage(opts) {
     S.detail = null; S.leadGain = null;
     { const D = await fitDetail(fit);
       if (D) { S.detail = D;
-        out.findings.push({ k: 'Regional fit', v: `QRS ${D.q0.toFixed(2)} → ${D.q1.toFixed(2)}` + (D.t1 != null ? ` · ST-T ${D.t0.toFixed(2)} → ${D.t1.toFixed(2)}` : ''), d: 'activation and recovery times adjusted by region (17 LV segments, 4 RV regions) to follow your median beat' }); } }
+        out.findings.push({ k: 'Regional fit', v: `QRS ${D.q0.toFixed(2)} → ${D.q1.toFixed(2)}` + (D.t1 != null ? ` · ST-T ${D.t0.toFixed(2)} → ${D.t1.toFixed(2)}` : ''), d: 'activation and recovery times adjusted by region (17 LV segments, 4 RV regions), within ±10–12 ms, to follow your median beat' }); } }
     runScenario(fit.sc, { keepTimeline: true }); fitLeadGains(); drawCompare(); if (S.cv.open) cvBuild();
   } else { setMarkers([]); runScenario(sc, { keepTimeline: true }); }
   buildTimeline(); S.t = S.timeline.onsets[0] ? Math.max(0, S.timeline.onsets[0] - 0.25) : 0;
@@ -2208,8 +2213,9 @@ function syncLabUI() {
   document.querySelectorAll('#lab-lat button').forEach(b => b.classList.toggle('on', +b.dataset.v === (L.lat || 0)));
   $('#lab-av').value = L.av; $('#lab-av-v').textContent = L.av + ' ms'; $('#lab-vv').value = L.vv; $('#lab-vv-v').textContent = (L.vv > 0 ? 'LV ' : L.vv < 0 ? 'RV ' : '') + Math.abs(L.vv) + ' ms';
   const on = L.mode !== 'off'; for (const id of ['#lab-av', '#lab-vv']) $(id).disabled = !on; $('#lab-vv').disabled = L.mode !== 'biv';
-  document.querySelectorAll('#lab-sug button').forEach(b => b.classList.toggle('on', b.dataset.k === `${L.vein}|${L.pole}|${L.mode}|${L.mode === 'biv' ? L.vv : 0}`));
+  if (L.sugK) $('#lab-sug').innerHTML = L.sugK === labCurK() && L.mode === 'biv' ? '<span class="sugnote">Suggested settings</span>' : '<button class="sugnote" data-k="sug">Suggested settings</button>';
 }
+const labCurK = () => `${S.lab.vein}|${S.lab.pole}|${S.lab.vv}`;
 function bindLab() {
   $('#lab-vein').innerHTML = VEINS.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('');
   $('#lab-pole').innerHTML = POLES.map(([p]) => `<button data-v="${p}">${p}</button>`).join('');
@@ -2227,7 +2233,7 @@ function bindLab() {
     if (d) { const n = +d.dataset.n; savesWrite(savesRead().filter(x => x.n !== n)); if (S.lab.cur === n) S.lab.cur = null; renderSaves(); }
     else if (g) labRestore(+g.dataset.n); };
   renderSaves();
-  $('#lab-sug').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b) return; const [v, p, m, vv] = b.dataset.k.split('|'); Object.assign(S.lab, { vein: v, pole: p, mode: m, vv: +vv || 0 }); rerun(); };
+  $('#lab-sug').onclick = e => { const b = e.target.closest('button[data-k]'); if (!b || !S.lab.sugK) return; const [v, p, vv] = S.lab.sugK.split('|'); Object.assign(S.lab, { vein: v, pole: p, mode: 'biv', vv: +vv || 0 }); rerun(); };
 }
 function labOpen(on) {
   S.lab.open = on; $('#lab').hidden = !on; $('#lab-btn').setAttribute('aria-pressed', on); syncTopr();
@@ -2276,7 +2282,7 @@ async function labSuggest() {
   // set LV latency; then, as in VV optimisation, the best ten again with LV or RV pre-excitation of 20 and 40 ms. The
   // best setting in each of the three veins is offered.
   const key = JSON.stringify([S.scen, S.lab.av, S.lab.rv, S.lab.lat]); if (S.lab.sugKey === key) return; S.lab.sugKey = key;
-  const box = $('#lab-sug'); box.innerHTML = '<div class="wait">…</div>';
+  const box = $('#lab-sug'); box.innerHTML = '<span class="sugnote">…</span>';
   const e0 = toEngine(S.scen); if (S.scen.rhythm === 'chb') Object.assign(e0, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e0.blocks, { AVN3: 1 }) });
   if (S.lab.rv === 'lbbap') e0.blocks = Object.assign({}, e0.blocks, { LBB: 1 });   // no retrograde conduction up the left bundle (as in runScenario)
   const tV = ATRIAL_LEAD ? ATR_SENSE + S.lab.av : 0, g = labGeo(), intr = ATRIAL_LEAD ? intrinsicSources(e0) : [], res = [], lat = S.lab.lat || 0;
@@ -2290,9 +2296,12 @@ async function labSuggest() {
   const top = res.filter(r => r.m === 'biv').sort((a, b) => a.s - b.s).slice(0, 10);
   for (const t of top) for (const vv of [-40, -20, 20, 40]) { res.push(score(t.v, t.pl, 'biv', vv)); if (++n % 8 === 0) { await yieldUI(); if (S.lab.sugKey !== key) return; } }
   res.sort((a, b) => a.s - b.s); const pick = [], seen = new Set(); for (const r of res) { if (seen.has(r.v)) continue; seen.add(r.v); pick.push(r); if (pick.length === 3) break; }
-  S.lab.sug = pick; S.lab.sugAll = res;
-  const vvTxt = r => r.m !== 'biv' ? 'LV' : r.vv ? `BiV · ${r.vv > 0 ? 'LV' : 'RV'} ${Math.abs(r.vv)}` : 'BiV';
-  box.innerHTML = pick.map((r, k) => `<button data-k="${r.v}|${r.pl}|${r.m}|${r.m === 'biv' ? r.vv : 0}"><b>${'ABC'[k]}</b>${VNAME[r.v]}<br>${r.pl} · ${vvTxt(r)}<br><span class="q">QRS ${Math.round(r.q)} · lat–sep ${Math.round(Math.abs(r.lag))}</span></button>`).join('');
+  // the default is the best setting in the lateral vein; it replaces the lead settings only while they are still the
+  // previous suggestion (or none was made yet), so a setting chosen by hand stays
+  const sug = res.find(r => r.v === 'lat') || res[0], prev = S.lab.sugK;
+  S.lab.sug = [sug]; S.lab.sugAll = res; S.lab.sugK = `${sug.v}|${sug.pl}|${sug.vv}`;
+  if (!prev || prev === labCurK()) { Object.assign(S.lab, { vein: sug.v, pole: sug.pl, vv: sug.vv }); if (S.lab.mode !== 'off') S.lab.mode = 'biv'; S.lab.cur = null;
+    runScenario(S.scen, { keepTimeline: true, fromPick: !!S.ectopic }); renderSaves(); }
   syncLabUI();
 }
 
@@ -2304,7 +2313,7 @@ const VM = window.VCGMath, D2R = Math.PI / 180;
 const cvFr = a => [Math.cos(a * D2R), Math.sin(a * D2R), 0], cvPr = a => [Math.cos(a * D2R), 0, Math.sin(a * D2R)];
 const CV_U = { I: cvFr(0), II: cvFr(60), III: cvFr(120), aVR: cvFr(-150), aVL: cvFr(-30), aVF: cvFr(90), V1: cvPr(120), V2: cvPr(90), V3: cvPr(75), V4: cvPr(60), V5: cvPr(30), V6: cvPr(0) };
 const CV_PAIRS = [['I', 'II'], ['I', 'aVF'], ['II', 'aVL'], ['III', 'aVR'], ['V1', 'V5'], ['V2', 'V6'], null, ['aVF', 'V1'], ['aVF', 'V2'], ['aVF', 'V3'], ['aVF', 'V4'], ['aVF', 'V5'], ['aVF', 'V6'], null, ['V2', 'I'], ['V2', 'II'], ['V2', 'III'], ['V2', 'aVR'], ['V2', 'aVL'], ['V2', 'aVF']];
-S.cv = { open: false, sel: ['I|II'], win: { P: false, QRS: true, T: true }, inHeart: true, data: null };
+S.cv = { open: false, sel: ['I|II'], win: { P: false, QRS: true, T: true }, inHeart: true, data: null, stretch: false };
 // both beats sampled every 2 ms from before P to after T, baseline (PR segment) removed
 function cvBuild() {
   const sim = S.sim; if (!sim) { S.cv.data = null; return; }
@@ -2343,7 +2352,7 @@ function cvGeom() {
   // an uploaded or sample EKG shows its own (recorded) curves; a modeled rhythm, which has no recording, shows the model's
   D.items = cvItems().map(it => Object.assign(it, { pm: D.rec ? null : cvPoints(D.mod, it), pr: D.rec ? cvPoints(D.rec, it) : null }));
   let mx = 0.2; for (const it of D.items) for (const P of [it.pm, it.pr]) if (P) P.forEach((p, i) => { if (D.seg[i] && S.cv.win[D.seg[i]]) mx = Math.max(mx, Math.hypot(p[0], p[1], p[2])); });
-  D.mx = mx; cvHeartGeom(); cvDraw(); drawCompare();
+  D.mx = mx; cvTau(D); cvHeartGeom(); cvDraw(); drawCompare();
 }
 function cvIndex() { const D = S.cv.data; if (!D || !isFinite(S.tv)) return -1; const k = S.tv - D.v0 - D.lag, i = Math.round((k - D.ks[0]) / 2); return i >= 0 && i < D.ks.length ? i : -1; }
 // panels: Frank in the frontal, horizontal and sagittal planes; each lead pair in its own plane (A across, B up)
@@ -2446,6 +2455,12 @@ function cvPairFrame() {
   G.pf = { O: cvWCT(), s: 58 / D.mx, dir: {} };
   for (const it of D.items) if (it.pair) for (const l of it.pair) G.pf.dir[l] = cvLeadDir(l);
 }
+// time axis of the curves in the heart (Stretched): from Wilson's central terminal to the apex. Each window (P, QRS, ST-T)
+// runs its full length, so the QRS ends at the apex and the ST-T starts again at the terminal (each has its own time scale)
+function cvTau(D) { const f = {}, l = {}; D.seg.forEach((g, i) => { if (g) { if (f[g] == null) f[g] = i; l[g] = i; } }); D.tau = D.seg.map((g, i) => g ? (i - f[g]) / Math.max(1, l[g] - f[g]) : 0); }
+function cvApex() { return S.H.A.apex.map(v => v * HE.K); }
+function cvAxisAt(i) { const O = G.pf ? G.pf.O : S.H.Cv, P = cvApex(), q = S.cv.stretch ? (S.cv.data.tau[i] || 0) : 0; return [0, 1, 2].map(c => O[c] + (P[c] - O[c]) * q); }
+function cvWt(p, it, i) { const w = cvW(p, it), O = G.pf ? G.pf.O : S.H.Cv, a = cvAxisAt(i); return [0, 1, 2].map(c => w[c] + a[c] - O[c]); }
 // curve point -> world. A pair: its two lead values (recovered on the idealised axes) laid along the electrode-based
 // lead directions. Frank's: X left, Y down, Z front.
 function cvW(p, it) { const f = G.pf; if (!f) return cvToWorld(p);
@@ -2461,7 +2476,13 @@ function cvCage() {
   if (!D || !D.items || !D.items.length || !G.rib || !G.pf) return;
   const it = D.items[0], f = G.pf, C0 = f.O, Lc = 62;
   const shared = D.items.every(x => x.pair && x.pair[0] === it.pair?.[0]);
-  if (D.items.length > 1 && !shared) return;   // several curves: a cube only when they share lead A
+  // the time axis when stretched: a faint line from the central terminal to the apex and a faint "t" (15 %)
+  let addT = () => { const O = f.O, ap = cvApex(), tu = norm(sub(ap, O)), TA = { p: [], n: [], c: [], k: [] };
+    tubeTris([O, ap], [-1, -1], 0.3, LT ? [0.004, 0.365, 0.404] : [1, 1, 1], TA, 6, 0.15); ribUpload(G.rib.time, TA);
+    const d = document.createElement('div'); d.className = 'lab axlab'; d.textContent = 't'; d.style.cssText = `color:${LT ? '#015d67' : '#fff'};opacity:.15;font-size:15px;font-style:italic;text-shadow:none`; lab.appendChild(d);
+    G.axLab.push([[0, 1, 2].map(c => O[c] - tu[c] * 5), 't', null]); G.axEls.push(d); };
+  if (!S.cv.stretch) addT = () => {};
+  if (D.items.length > 1 && !shared) { addT(); return; }   // several curves: a cube only when they share lead A
   let E, axes;   // axes: [direction, label] for the lead axes drawn as faint rods
   if (it.pair) { const wa = f.dir[it.pair[0]], bs = D.items.map(x => f.dir[x.pair[1]]), mb = norm([0, 1, 2].map(c => bs.reduce((s, v) => s + v[c], 0)));
     const e2 = norm(sub(mb, wa.map(v => v * dot(mb, wa)))); E = [wa, e2, norm(cross(wa, e2))];
@@ -2479,6 +2500,7 @@ function cvCage() {
   // faint lead axes through WCT, labelled at their positive ends
   G.axLab = axes.map(([e, t]) => [[0, 1, 2].map(c => C0[c] + e[c] * (Lc + 8)), t, it.pair ? CV_COL.aTx : null]);
   G.axEls = G.axLab.map(([, t, col]) => { const d = document.createElement('div'); d.className = 'lab axlab'; d.textContent = t; if (col) d.style.color = col; d.style.opacity = '.3'; lab.appendChild(d); return d; });
+  addT();
   const A = { p: [], n: [], c: [], k: [] }, col = it.pair ? CV_COL.a : CV_COL.grid.slice(0, 3);
   for (const [e] of axes) tubeTris([[0, 1, 2].map(c => C0[c] - e[c] * Lc), [0, 1, 2].map(c => C0[c] + e[c] * Lc)], [-1, -1], 0.22, col, A, 6, it.pair ? 0.16 : 0.22);
   ribUpload(G.rib.axes, A);
@@ -2510,13 +2532,14 @@ function cvHeartGeom() {
     for (const it of D.items) { const pts = it.pr || it.pm, col0 = it.pr ? PAL.teal : PAL.gold; if (!pts) continue;
       let run = [], rk = [], col = col0;
       const flush = () => { if (run.length > 1) { tubeTris(run, rk, r, col, T);
-        for (let q = 0; q < run.length - 1; q++) { const a = run[q], b = run[q + 1], nn = norm(cross(sub(a, C), sub(b, C)));
-          for (const w of [C, a, b]) { F.p.push(...w); F.n.push(...nn); F.c.push(...col); F.k.push(rk[q + 1], fa); } } }
+        for (let q = 0; q < run.length - 1; q++) for (const tri of [[cvAxisAt(rk[q]), run[q], run[q + 1]], [cvAxisAt(rk[q]), run[q + 1], cvAxisAt(rk[q + 1])]]) { const nn = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+          for (const w of tri) { F.p.push(...w); F.n.push(...nn); F.c.push(...col); F.k.push(rk[q + 1], fa); } } }
         run = []; rk = []; };
       pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; }
         const c = sg === 'T' ? CV_J.rgb : col0;
-        if (c !== col && run.length) { const lp = run[run.length - 1], lk = rk[rk.length - 1]; flush(); run = [lp]; rk = [lk]; }   // J point: new colour, same line
-        col = c; run.push(cvW(p, it)); rk.push(i); }); flush(); }
+        if (S.cv.stretch) { if (i && D.seg[i - 1] !== sg) flush(); }   // stretched: a new window starts again at the terminal
+        else if (c !== col && run.length) { const lp = run[run.length - 1], lk = rk[rk.length - 1]; flush(); run = [lp]; rk = [lk]; }   // J point: new colour, same line
+        col = c; run.push(cvWt(p, it, i)); rk.push(i); }); flush(); }
   }
   ribUpload(G.rib.tube, T); ribUpload(G.rib.fan, F); cvCage();
 }
@@ -2524,8 +2547,8 @@ function cvHeartGeom() {
 function cvHeartFrame() {
   if (!G.rib) return; const D = S.cv.data, i = cvIndex(), A = { p: [], n: [], c: [], k: [] };
   if (D && D.items && i >= 0 && D.seg[i] && S.cv.win[D.seg[i]]) {
-    const C = G.pf ? G.pf.O : S.H.Cv, many = D.items.length > 1;
-    for (const it of D.items) { const pts = it.pr || it.pm; if (!pts) continue; const w = cvW(pts[i], it), L = Math.hypot(...sub(w, C)); if (L < 1.5) continue;
+    const C = cvAxisAt(i), many = D.items.length > 1;
+    for (const it of D.items) { const pts = it.pr || it.pm; if (!pts) continue; const w = cvWt(pts[i], it, i), L = Math.hypot(...sub(w, C)); if (L < 1.5) continue;
       const u = sub(w, C).map(v => v / L), hl = Math.min(L * 0.3, many ? 3.2 : 4.2), base = [w[0] - u[0] * hl, w[1] - u[1] * hl, w[2] - u[2] * hl], col = [0.97, 0.96, 0.92];
       tubeTris([C, base], [-1, -1], many ? 0.22 : 0.32, col, A, 8);
       // cone: rings shrinking from the base to the tip
@@ -2545,6 +2568,7 @@ function bindCurves() {
   $('#cv-sel').onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.s, cur = S.cv.sel;
     S.cv.sel = cur.includes(v) ? cur.filter(x => x !== v) : cur.concat(v);
     document.querySelectorAll('#cv-sel button').forEach(x => x.classList.toggle('on', S.cv.sel.includes(x.dataset.s))); cvGeom(); cvPanels(); };
+  $('#cv-str').onclick = () => { S.cv.stretch = !S.cv.stretch; $('#cv-str').classList.toggle('on', S.cv.stretch); $('#cv-str').setAttribute('aria-pressed', S.cv.stretch); cvGeom(); };
   $('#cv-none').onclick = () => { S.cv.sel = []; document.querySelectorAll('#cv-sel button').forEach(x => x.classList.remove('on')); cvGeom(); cvPanels(); };
   $('#cv-win').onclick = e => { const b = e.target.closest('button'); if (!b) return; const w = b.dataset.w; S.cv.win[w] = !S.cv.win[w]; if (!Object.values(S.cv.win).some(Boolean)) S.cv.win[w] = true; b.classList.toggle('on', S.cv.win[w]); cvGeom(); };
   // the curves are always drawn in the heart (S.cv.inHeart stays true)

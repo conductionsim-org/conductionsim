@@ -10,8 +10,8 @@
 <link rel="canonical" href="https://conductionsim.org/">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="ConductionSim.org — 12-lead EKG to 3D cardiac conduction"><meta property="og:description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim.org">
-<link rel="stylesheet" href="css/v2.css?v=r20261224g">
-<link rel="stylesheet" href="css/v2-light.css?v=r20261224g" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="css/v2.css?v=r20261224h">
+<link rel="stylesheet" href="css/v2-light.css?v=r20261224h" media="(prefers-color-scheme: light)">
 </head>
 <body>
 <div id="loading"><div class="pulse"></div></div>
@@ -87,7 +87,7 @@
 <section id="curves" class="side" hidden aria-label="VCG (orthogonal curves)">
   <div class="lab-h"><b>VCG</b><button id="cv-x" class="ic" aria-label="Close">✕</button></div>
   <div class="chips" id="cv-sel"></div>
-  <div class="cvrow"><div class="seg sm" id="cv-win"><button data-w="P">P</button><button data-w="QRS" class="on">QRS</button><button data-w="T" class="on">T</button></div><button id="cv-none" class="desel">Deselect All</button></div>
+  <div class="cvrow"><div class="seg sm" id="cv-win"><button data-w="P">P</button><button data-w="QRS" class="on">QRS</button><button data-w="T" class="on">T</button></div><div class="seg sm"><button id="cv-str" aria-pressed="false" title="Stretch the curves along time, from the central terminal to the apex">Stretched</button></div><button id="cv-none" class="desel">Deselect All</button></div>
   <canvas id="cv-time" aria-label="Time axis, milliseconds from QRS onset"></canvas>
   <div id="cv-plots"></div>
 </section>
@@ -131,13 +131,13 @@
     <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
   </div>
 </div>
-<script src="js/engine.js?v=r20261224g"></script>
-<script src="js/digitizer.js?v=r20261224g"></script>
-<script src="js/tracenet.js?v=r20261224g"></script>
-<script src="js/interpret.js?v=r20261224g"></script>
-<script src="js/ekgshare.js?v=r20261224g"></script>
-<script src="js/vcgmath.js?v=r20261224g"></script>
-<script src="assets/torso.js?v=r20261224g"></script>
-<script src="js/v2.js?v=r20261224g"></script>
+<script src="js/engine.js?v=r20261224h"></script>
+<script src="js/digitizer.js?v=r20261224h"></script>
+<script src="js/tracenet.js?v=r20261224h"></script>
+<script src="js/interpret.js?v=r20261224h"></script>
+<script src="js/ekgshare.js?v=r20261224h"></script>
+<script src="js/vcgmath.js?v=r20261224h"></script>
+<script src="assets/torso.js?v=r20261224h"></script>
+<script src="js/v2.js?v=r20261224h"></script>
 </body>
 </html>
