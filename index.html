@@ -10,8 +10,8 @@
 <link rel="canonical" href="https://conductionsim.org/">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="ConductionSim.org — 12-lead EKG to 3D cardiac conduction"><meta property="og:description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim.org">
-<link rel="stylesheet" href="css/v2.css?v=r20261226h">
-<link rel="stylesheet" href="css/v2-light.css?v=r20261226h" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="css/v2.css?v=r20261226p">
+<link rel="stylesheet" href="css/v2-light.css?v=r20261226p" media="(prefers-color-scheme: light)">
 </head>
 <body>
 <div id="loading"><div class="pulse"></div></div>
@@ -100,8 +100,9 @@
     <div class="fld"><span>Vein</span><div class="seg sm" id="lab-vein"></div></div>
     <div class="fld"><span>Pole</span><div class="seg sm" id="lab-pole"></div></div>
     <div class="fld"><span>RV lead</span><div class="seg sm" id="lab-rv"></div></div>
+    <div class="fld"><span>RA lead</span><div class="seg sm" id="lab-ra"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
     <div class="fld"><span>Pacing</span><div class="seg sm" id="lab-mode"><button data-v="off">Off</button><button data-v="rv">RV</button><button data-v="lv">LV</button><button data-v="biv">BiV</button></div></div>
-    <div class="fld" id="lab-av-row" hidden><span>AV</span><input id="lab-av" type="range" min="60" max="220" step="10" value="120"><output id="lab-av-v">120 ms</output></div>
+    <div class="fld" id="lab-av-row" hidden><span>AV delay</span><input id="lab-av" type="range" min="60" max="220" step="10" value="120"><output id="lab-av-v">120 ms</output></div>
     <div class="fld"><span>VV</span><input id="lab-vv" type="range" min="-40" max="40" step="10" value="0"><output id="lab-vv-v">0 ms</output></div>
     <div class="fld"><span>LV latency</span><div class="seg sm" id="lab-lat"><button data-v="0">0</button><button data-v="20">20</button><button data-v="40">40</button><button data-v="60">60 ms</button></div></div>
   </div>
@@ -131,13 +132,13 @@
     <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
   </div>
 </div>
-<script src="js/engine.js?v=r20261226h"></script>
-<script src="js/digitizer.js?v=r20261226h"></script>
-<script src="js/tracenet.js?v=r20261226h"></script>
-<script src="js/interpret.js?v=r20261226h"></script>
-<script src="js/ekgshare.js?v=r20261226h"></script>
-<script src="js/vcgmath.js?v=r20261226h"></script>
-<script src="assets/torso.js?v=r20261226h"></script>
-<script src="js/v2.js?v=r20261226h"></script>
+<script src="js/engine.js?v=r20261226p"></script>
+<script src="js/digitizer.js?v=r20261226p"></script>
+<script src="js/tracenet.js?v=r20261226p"></script>
+<script src="js/interpret.js?v=r20261226p"></script>
+<script src="js/ekgshare.js?v=r20261226p"></script>
+<script src="js/vcgmath.js?v=r20261226p"></script>
+<script src="assets/torso.js?v=r20261226p"></script>
+<script src="js/v2.js?v=r20261226p"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V
 const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null, t: 0, playing: true, speed: 0.1, mode: 'wave',
   showCS: true, showPurk: true, transp: true, labels: false, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null,
   refSim: null, cond: null,
-  lab: { open: false, vein: 'lat', pole: 'M2', rv: 'lsep', mode: 'off', av: 120, vv: 0, lat: 0, geo: null, sug: null, sugKey: '' } };
+  lab: { open: false, vein: 'lat', pole: 'M2', rv: 'lsep', mode: 'off', ra: false, av: 120, vv: 0, lat: 0, geo: null, sug: null, sugKey: '' } };
 window.__S = S; window.__G = () => G; window.__L = () => ({ labGeo, venousRoute, lowRAFocus, VEINS, POLES, pacedEcg });
 
 // ---------------------------------------------------------------- assets
@@ -653,9 +653,7 @@ function runScenario(sc, opt) {
   // complete heart block, paced: the device tracks the sinus P waves (VDD), so the ventricles follow the atria and
   // the escape rhythm is overdriven; AV conduction stays blocked
   let eP = e;
-  if (pace && !ATRIAL_LEAD) eP = Object.assign({}, e, { vonly: true });
-  else if (pace && sc.rhythm === 'chb' && !S.ectopic) { eP = Object.assign({}, e, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e.blocks, { AVN3: 1 }) });
-    S.scenTL = Object.assign({}, sc, { rhythm: 'sinus', hr: sc.atrialRate || 78 }); }
+  if (pace) { const t = trackedEngine(sc, e); eP = t.e; if (t.tl) S.scenTL = t.tl; }
   const det = S.detail && !S.ectopic && S.detail.key === detailKey(sc);
   if (pace) { S.refSim = HE.simulate(S.H, e); if (det) applyDetail(S.refSim, true); S.refSim.avnDelay = e.avnDelay; eP = Object.assign({}, eP, { pace });
     // LBBAP paces beyond the left-bundle trunk: no retrograde conduction up it to the His bundle and right bundle
@@ -1730,10 +1728,25 @@ const DEMOS = {
   chb: { label: 'Complete heart block', sc: { rhythm: 'chb', hr: 38, atrialRate: 78, escape: 'junctional' }, note: 'Atria and ventricles beat independently: sinus P waves at 78/min, junctional escape at 38/min.' },
   vt_rvot: { label: 'Outflow-tract VT (RVOT)', sc: { rhythm: 'vt', hr: 170, vtSegs: [23] }, note: 'LBBB-like, inferior axis, late transition (Haqqani 2009).' },
   vt_apex: { label: 'Scar VT, LV apical exit', sc: { rhythm: 'vt', hr: 160, vtSegs: [16, 17] }, note: 'RBBB-like, superior axis, QS V4–V6 (Josephson & Callans 2005).' },
-  vt_inf: { label: 'Scar VT, LV inferobasal exit', sc: { rhythm: 'vt', hr: 150, vtSegs: [4] }, note: 'Superior axis; positive precordial forces with posterobasal exit.' }
+  vt_inf: { label: 'Scar VT, LV inferobasal exit', sc: { rhythm: 'vt', hr: 150, vtSegs: [4] }, note: 'Superior axis; positive precordial forces with posterobasal exit.' },
+  // paced rhythms: a rhythm plus Lead Lab settings (dual-chamber devices: the RA lead senses each P wave, the ventricular
+  // leads fire one AV delay later)
+  pace_rv: { label: 'Paced, RV apex (complete heart block)', sc: { rhythm: 'chb', hr: 38, atrialRate: 72, escape: 'junctional' }, lab: { ra: true, mode: 'rv', rv: 'apex' },
+    note: 'A dual-chamber pacemaker tracks the sinus P waves and paces the RV apex. The LV is reached late, across the septum and from the apex up: a wide LBBB-like QRS with a superior axis (van Stipdonk et al. 2015).' },
+  pace_lbbap: { label: 'Paced, left bundle branch area (complete heart block)', sc: { rhythm: 'chb', hr: 38, atrialRate: 72, escape: 'junctional' }, lab: { ra: true, mode: 'rv', rv: 'lbbap' },
+    note: 'The lead is screwed through the septum to the left bundle, so the LV is activated through its own conduction system: a narrower paced QRS, with a terminal r′ in V1 because the RV activates last (Huang, Circulation 2025).' },
+  pace_crt: { label: 'Biventricular pacing (CRT) in LBBB', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 }, lvSlow: 1.7 }, lab: { ra: true, mode: 'biv', rv: 'lsep', vein: 'lat', pole: 'P4' },
+    note: 'Cardiac resynchronization: RV and LV (lateral coronary vein) leads pace together 120 ms after each sensed P wave, and the wave from the right bundle joins in (fusion). The LV lateral wall is no longer last, and the QRS narrows from about 165 to 130 ms (van Stipdonk et al. 2015; Singh et al. 2005).' },
+  pace_lbbap_lbbb: { label: 'Left bundle branch area pacing in LBBB', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 }, lvSlow: 1.7 }, lab: { ra: true, mode: 'rv', rv: 'lbbap' },
+    note: 'Conduction system pacing beyond the block in the left bundle, an alternative to biventricular CRT: the LV activates through its own fascicles and the QRS narrows from about 165 to 115 ms (Huang, Circulation 2025).' }
 };
 function loadDemo(k) {
   const d = DEMOS[k]; if (!d) return; setPick(d.label);
+  // a paced example sets the leads; the next unpaced example stops pacing and puts back the lead settings from before
+  const LK = ['vein', 'pole', 'rv', 'mode', 'ra', 'av', 'vv', 'lat'];
+  if (d.lab) { if (!S.lab.demo) S.lab.pre = Object.fromEntries(LK.map(k => [k, S.lab[k]]));
+    Object.assign(S.lab, { vein: 'lat', pole: 'M2', rv: 'lsep', av: 120, vv: 0, lat: 0 }, d.lab); S.lab.demo = true; S.lab.sugK = 'demo'; S.lab.cur = null; }
+  else if (S.lab.demo) { Object.assign(S.lab, S.lab.pre || {}, { mode: 'off' }); S.lab.demo = false; }
   S.rec = null; S.meas = null; S.interp = null; S.img = null; S.dig = null; S.pList = null; S.detail = null; S.leadGain = null; drawOverlay(); updatePSum();
   const sc = JSON.parse(JSON.stringify(d.sc));
   if (sc.vtSegs) { sc.focus = [firstInSegments(sc.vtSegs)]; setMarkers(sc.focus); } else setMarkers([]);
@@ -1831,7 +1844,7 @@ function setMode(m) { S.mode = m; document.querySelectorAll('#maps-seg button').
 // ---------------------------------------------------------------- EKG picker: upload + every stored example
 const SAMPLES = [['ptbxl-08277-sinus', 'Sinus rhythm'], ['ptbxl-19859-avb1', 'First-degree AV block'], ['ptbxl-01222-wenckebach', 'Mobitz I (Wenckebach)'], ['ptbxl-10994-pac', 'Premature atrial complex'],
   ['ptbxl-00172-rbbb', 'Right bundle branch block'], ['ptbxl-00618-lbbb', 'Left bundle branch block'], ['ptbxl-00018-flutter', 'Atrial flutter'], ['ptbxl-19974-af-lbbb', 'Atrial fibrillation with LBBB'], ['vt', 'Ventricular tachycardia (synthetic)']];
-const MOD_ORDER = ['normal', 'avb1', 'wenck', 'mobitz2', 'avb2', 'chb', 'lbbb', 'rbbb', 'lafb', 'er', 'af', 'afl', 'aflv', 'eat', 'avnrt', 'vt_rvot', 'vt_apex', 'vt_inf'];
+const MOD_ORDER = ['normal', 'avb1', 'wenck', 'mobitz2', 'avb2', 'chb', 'lbbb', 'rbbb', 'lafb', 'er', 'af', 'afl', 'aflv', 'eat', 'avnrt', 'vt_rvot', 'vt_apex', 'vt_inf', 'pace_rv', 'pace_lbbap', 'pace_crt', 'pace_lbbap_lbbb'];
 // the picker shows one example of each kind of rhythm, grouped; the modeled version where there is one (clean, and the
 // heart shows exactly what makes the tracing). The other samples and variants stay loadable (links, saved settings) but
 // are not listed.
@@ -1839,6 +1852,7 @@ const PICK_GROUPS = [['Normal', ['normal']],
   ['Bradyarrhythmias', ['avb1', 'wenck', 'mobitz2', 'avb2', 'chb']],
   ['Supraventricular arrhythmias', ['sample:ptbxl-10994-pac', 'af', 'afl', 'eat', 'avnrt']],
   ['Ventricular arrhythmias', ['vt_rvot', 'vt_apex']],
+  ['Paced rhythms', ['pace_rv', 'pace_lbbap', 'pace_crt', 'pace_lbbap_lbbb']],
   ['Other', ['rbbb', 'lbbb', 'lafb', 'er']]];
 function buildPicker() {
   const sel = $('#sel-demo'); sel.innerHTML = '<option value=""></option>';
@@ -1860,12 +1874,14 @@ function setPick(t) { $('#pick-name').textContent = t; }
 const BPM_MIN = 30, BPM_MAX = 220;
 function scenRate(sc) {
   if (!sc) return 70;
+  if (sc.rhythm === 'chb' && labTracks(sc)) return sc.atrialRate || 78;   // paced, tracking the sinus P waves
   if (sc.rhythm === 'afl' && !sc.ratios) return 60000 / ((sc.flutterCL || 220) * (sc.ratio || 2));
   return sc.hr || 70;
 }
 function scenWithRate(sc, hr) {
   const o = Object.assign({}, sc), f = hr / scenRate(sc);
   if (['wenck', 'mobitz2', 'avb2'].includes(sc.rhythm)) o.atrialRate = (sc.atrialRate || 80) * f;
+  if (sc.rhythm === 'chb' && labTracks(sc)) { o.atrialRate = (sc.atrialRate || 78) * f; return o; }
   if (sc.rhythm === 'afl') o.flutterCL = Math.max(150, Math.min(400, (sc.flutterCL || 220) / f));
   o.hr = hr; return o;
 }
@@ -1894,16 +1910,44 @@ function applyPanel() { const sc = scenarioFromPanel(); const keep = !!S.rec; ru
 function stepBeat(d) { const TL = S.timeline; if (!TL) return; const v = S.sim ? S.sim.vmin / 1000 : 0; const starts = TL.onsets.map(o => o - v - 0.02); let k = starts.findIndex(s => s > S.t + 1e-3); if (d > 0) S.t = k >= 0 ? starts[k] : starts[0]; else { k = (k < 0 ? starts.length : k) - 2; S.t = Math.max(0, starts[Math.max(0, k)]); } S.playing = false; syncPlay(); }
 
 // ================================================================ v2: pacing, conduction data, legend
-const ATRIAL_LEAD = false;   // Lead Lab has no atrial lead: pacing is ventricular only, not timed to the atria (the AV-delay
-                             // path below is kept for when an atrial lead is added)
-const ATR_SENSE = 30;   // ms from sinus-node firing to atrial sensing by a right-atrial lead
+// Right-atrial lead (RA appendage), sensing only: the ventricular leads fire an AV delay after each sensed P wave
+// (atrial tracking, VDD/DDD), so paced beats can fuse with the heart's own AV conduction. It can track only an organised
+// atrial rhythm: in AF and flutter the device stops tracking (mode switch) and paces the ventricles alone, as it does
+// with no atrial lead. In second- and third-degree AV block the atria drive every paced beat and AV conduction stays
+// blocked. Without the lead the pacing is ventricular only, not timed to the atria.
+const NO_TRACK = ['af', 'afl', 'vt', 'avnrt', 'junctional', 'focal'];
+function labTracks(sc) { sc = sc || S.scen; return !!(S.lab.ra && S.lab.mode !== 'off' && sc && !S.ectopic && !NO_TRACK.includes(sc.rhythm)); }
+// the engine settings for a paced beat (pacing sources added later) and, where the atria set the timing, the timeline's rhythm
+function trackedEngine(sc, e) {
+  if (!labTracks(sc)) return { e: Object.assign({}, e, { vonly: true }) };
+  if (['chb', 'wenck', 'mobitz2', 'avb2'].includes(sc.rhythm)) {
+    const ar = sc.atrialRate || (sc.rhythm === 'chb' ? 78 : 80);
+    return { e: Object.assign({}, e, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e.blocks, { AVN3: 1 }) }), tl: Object.assign({}, sc, { rhythm: 'sinus', hr: ar }) };
+  }
+  return { e };
+}
+// RA appendage: the anterosuperior tip of the right atrium, where an atrial lead is usually fixed
+function raaNode() {
+  if (S.raa != null) return S.raa; const H = S.H, A = H.A, P = H.pos, N = H.N;
+  const c = [0, 0, 0]; let n = 0; for (let i = 0; i < N; i++) if (A.typ[i] === 4) { c[0] += P[3*i]; c[1] += P[3*i+1]; c[2] += P[3*i+2]; n++; }
+  for (let k = 0; k < 3; k++) c[k] /= Math.max(1, n);
+  const ant = norm(sub(H.electrodes.V2, H.Cv)), dir = norm([ant[0], ant[1] + 0.8, ant[2]]);
+  let b = A.sa, bd = -Infinity; for (let i = 0; i < N; i++) if (A.typ[i] === 4) { const d = dot(sub([P[3*i], P[3*i+1], P[3*i+2]], c), dir); if (d > bd) { bd = d; b = i; } }
+  return (S.raa = b);
+}
+// ms from the start of the beat (sinus-node firing or atrial focus) to the P wave reaching the RA appendage lead
+function atrialSense(e) {
+  const key = JSON.stringify([e.rhythm === 'atrial' ? e.focus : 'sa', S.prBase, S.orient]); if (S.senseKey === key) return S.senseT;
+  const H = S.H, p = HE.baseParams(H, e); p.cv[H.CL.AVN] = 0; p.sources = e.rhythm === 'atrial' && e.focus ? [[e.focus[0], 0]] : HE.sinusSources(H);
+  const t = HE.solve(H, p)[raaNode()]; S.senseKey = key; S.senseT = isFinite(t) ? t : 30; return S.senseT;
+}
 function labPace(e) {
   const L = S.lab; if (L.mode === 'off' || !S.H) return null;
   const g = labGeo(); if (!g) return null;
   // AV delay is timed to the first ventricular stimulus; VV > 0 = LV first, VV < 0 = RV first
   // LV latency: stimulus to capture from the epicardial (coronary-vein) electrode, through vein wall and fat; endocardial
   // RV pacing has little (<40 ms; van Stipdonk et al. 2015, Herweg et al. 2006/2010)
-  const tV = ATRIAL_LEAD ? ATR_SENSE + L.av : 0, lvN = poleNode(L.vein, L.pole), lat = L.lat || 0;
+  const tV = labTracks() ? atrialSense(e) + L.av : 0, lvN = poleNode(L.vein, L.pole), lat = L.lat || 0;
   if (L.mode === 'lv') return [[lvN, tV + lat]];
   if (L.mode === 'rv') return rvSources(g, L.rv, tV);
   return [...rvSources(g, L.rv, tV + Math.max(0, L.vv)), [lvN, tV + Math.max(0, -L.vv) + lat]];
@@ -2182,6 +2226,10 @@ function buildLeadGeom() {
     if (lb) { const tip = pt(g.rv.lbbap), pre = lerp(rv, sub(rv, sub(tip, rv)), 0.6); rvl = smooth([VR.svcTop, VR.junction, inRA, VR.tv, inRV, pre], 3).concat([rv, tip]); rv = tip; }
     (G.leadPath = G.leadPath || {}).rv = rvl; line(rvl, [(LT ? 0.28 : 0.45), (LT ? 0.47 : 0.6), (LT ? 0.5 : 0.62)], 1.6); pts.push(...rv); col.push(...PAL.cream); sz.push(4.6);
   }
+  if (L.ra && L.mode !== 'off') {   // RA lead: down the SVC, screwed into the RA appendage
+    const VR = venousRoute(), n = raaNode(), tip = [P[3*n], P[3*n+1], P[3*n+2]], mid = [0, 1, 2].map(k => VR.junction[k] * 0.45 + VR.ra[k] * 0.2 + tip[k] * 0.35);
+    const ral = smooth([VR.svcTop, VR.junction, mid, tip], 3); G.leadPath.ra = ral; line(ral, [(LT ? 0.28 : 0.45), (LT ? 0.47 : 0.6), (LT ? 0.5 : 0.62)], 1.6); pts.push(...tip); col.push(...PAL.cream); sz.push(4.6);
+  }
   const p = new Float32Array(pts), c = new Float32Array(col), s = new Float32Array(sz);
   for (const [b, d] of [[G.lead.p, p], [G.lead.c, c], [G.lead.s, s]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
   G.lead.n = sz.length; syncVenLabels();
@@ -2238,7 +2286,11 @@ function syncLabUI() {
   document.querySelectorAll('#lab-mode button').forEach(b => b.classList.toggle('on', b.dataset.v === L.mode));
   document.querySelectorAll('#lab-lat button').forEach(b => b.classList.toggle('on', +b.dataset.v === (L.lat || 0)));
   $('#lab-av').value = L.av; $('#lab-av-v').textContent = L.av + ' ms'; $('#lab-vv').value = L.vv; $('#lab-vv-v').textContent = (L.vv > 0 ? 'LV ' : L.vv < 0 ? 'RV ' : '') + Math.abs(L.vv) + ' ms';
-  const on = L.mode !== 'off'; for (const id of ['#lab-av', '#lab-vv']) $(id).disabled = !on; $('#lab-vv').disabled = L.mode !== 'biv';
+  document.querySelectorAll('#lab-ra button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'on') === !!L.ra));
+  const trk = labTracks(); $('#lab-av-row').hidden = !L.ra;
+  if (L.ra && !trk) $('#lab-av-v').textContent = L.mode === 'off' ? 'off' : 'no P';
+  $('#lab-av-row').title = L.ra && !trk && L.mode !== 'off' ? 'No organised atrial rhythm to track: the ventricles are paced alone (mode switch)' : 'Sensed P wave to ventricular pacing';
+  const on = L.mode !== 'off'; for (const id of ['#lab-av', '#lab-vv']) $(id).disabled = !on; $('#lab-av').disabled = !trk; $('#lab-vv').disabled = L.mode !== 'biv';
   if (L.sugK) $('#lab-sug').innerHTML = L.sugK === labCurK() && L.mode === 'biv' ? '<span class="sugnote">Suggested settings</span>' : '<button class="sugnote" data-k="sug">Suggested settings</button>';
 }
 const labCurK = () => `${S.lab.vein}|${S.lab.pole}|${S.lab.vv}`;
@@ -2251,6 +2303,7 @@ function bindLab() {
   $('#lab-pole').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.lab.pole = b.dataset.v; if (S.lab.mode === 'off') S.lab.mode = 'biv'; rerun(); };
   $('#lab-rv').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.lab.rv = b.dataset.v; if (S.lab.mode === 'off' || S.lab.mode === 'lv') S.lab.mode = 'biv'; rerun(); };
   $('#lab-mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.lab.mode = b.dataset.v; rerun(); };
+  $('#lab-ra').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.lab.ra = b.dataset.v === 'on'; if (S.lab.mode === 'off') S.lab.mode = 'biv'; rerun(); };
   $('#lab-lat').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.lab.lat = +b.dataset.v; rerun(); };
   let tm = 0; const live = (id, k) => $(id).addEventListener('input', e => { S.lab[k] = +e.target.value; syncLabUI(); clearTimeout(tm); tm = setTimeout(rerun, 120); });
   live('#lab-av', 'av'); live('#lab-vv', 'vv');
@@ -2277,14 +2330,14 @@ const RV_NAME = Object.fromEntries(RV_SITES.map(r => [r[0], r[1]]));
 function labQuickSave() {
   const L = S.lab, m = actMetrics(S.sim.at), src = $('#sel-demo').value, rhythm = $('#pick-name').textContent;
   const a = savesRead(); const n = (a.reduce((x, r) => Math.max(x, r.n || 0), 0)) + 1;
-  a.unshift({ n, t: Date.now(), src, rhythm, vein: L.vein, pole: L.pole, rv: L.rv, mode: L.mode, av: L.av, vv: L.vv, lat: L.lat || 0, qrs: Math.round(m.qrs), lag: Math.round(Math.abs(m.lag)), lvat: Math.round(m.lvat) });
+  a.unshift({ n, t: Date.now(), src, rhythm, vein: L.vein, pole: L.pole, rv: L.rv, mode: L.mode, ra: !!L.ra, av: L.av, vv: L.vv, lat: L.lat || 0, qrs: Math.round(m.qrs), lag: Math.round(Math.abs(m.lag)), lvat: Math.round(m.lvat) });
   savesWrite(a.slice(0, 50)); S.lab.cur = n; renderSaves(); setStatus(`Saved as #${n}.`);
 }
 function renderSaves() {
   const box = $('#lab-saves'); if (!box) return; const a = savesRead();
   const when = t => { const d = new Date(t); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
   box.innerHTML = a.map(r => `<div class="sv${r.n === S.lab.cur ? ' on' : ''}"><button class="go" data-n="${r.n}" title="Restore these settings"><b>#${r.n}</b> ${esc(r.rhythm)}<br>`
-    + `${r.mode === 'rv' ? '' : esc(VNAME[r.vein] || r.vein) + ' ' + r.pole + ' · '}${r.mode === 'lv' ? '' : 'RV ' + esc((RV_NAME[r.rv] || r.rv).toLowerCase()) + ' · '}${MODE_TXT[r.mode]} · AV ${r.av}${r.mode === 'biv' ? ' · VV ' + r.vv : ''}<br>`
+    + `${r.mode === 'rv' ? '' : esc(VNAME[r.vein] || r.vein) + ' ' + r.pole + ' · '}${r.mode === 'lv' ? '' : 'RV ' + esc((RV_NAME[r.rv] || r.rv).toLowerCase()) + ' · '}${MODE_TXT[r.mode]}${r.ra ? ' · AV ' + r.av : ''}${r.mode === 'biv' ? ' · VV ' + r.vv : ''}<br>`
     + `<span class="q">QRS ${r.qrs} · LV lat–sep ${r.lag} · LVAT ${r.lvat} ms · ${when(r.t)}</span></button><button class="del" data-n="${r.n}" aria-label="Delete save ${r.n}" title="Delete">✕</button></div>`).join('');
 }
 async function labRestore(n) {
@@ -2295,7 +2348,7 @@ async function labRestore(n) {
     if (r.src.startsWith('sample:')) await loadSample(r.src.slice(7), $('#sel-demo').selectedOptions[0].textContent); else loadDemo(r.src);
     syncPick();
   } else if (!r.src) setStatus(`#${r.n} was made on an uploaded EKG; its settings are applied to the EKG now open.`);
-  Object.assign(S.lab, { vein: VNAME[r.vein] ? r.vein : 'lat', pole: r.pole, rv: RV_SITES.some(q => q[0] === r.rv) ? r.rv : 'lsep', mode: r.mode, av: r.av, vv: r.vv, lat: r.lat || 0, cur: r.n });
+  Object.assign(S.lab, { vein: VNAME[r.vein] ? r.vein : 'lat', pole: r.pole, rv: RV_SITES.some(q => q[0] === r.rv) ? r.rv : 'lsep', mode: r.mode, ra: !!r.ra, av: r.av, vv: r.vv, lat: r.lat || 0, cur: r.n });
   runScenario(S.scen, { keepTimeline: true, fromPick: !!S.ectopic }); renderSaves();
 }
 // three suggested placements for the loaded rhythm: every vein x pole, biventricular and LV-only, scored by total
@@ -2307,12 +2360,12 @@ async function labSuggest() {
   // |LV - RV| mean activation, plus half the total ventricular activation time. Each free-wall vein x electrode with the
   // set LV latency; then, as in VV optimisation, the best ten again with LV or RV pre-excitation of 20 and 40 ms. The
   // best setting in each of the three veins is offered.
-  const key = JSON.stringify([S.scen, S.lab.av, S.lab.rv, S.lab.lat]); if (S.lab.sugKey === key) return; S.lab.sugKey = key;
+  const key = JSON.stringify([S.scen, S.lab.av, S.lab.rv, S.lab.lat, labTracks()]); if (S.lab.sugKey === key) return; S.lab.sugKey = key;
   const box = $('#lab-sug'); box.innerHTML = '<span class="sugnote">…</span>';
-  const e0 = toEngine(S.scen); if (S.scen.rhythm === 'chb') Object.assign(e0, { rhythm: 'sinus', focus: undefined, blocks: Object.assign({}, e0.blocks, { AVN3: 1 }) });
+  const trk = labTracks(), e00 = toEngine(S.scen), e0 = trk ? trackedEngine(S.scen, e00).e : e00;
   if (S.lab.rv === 'lbbap') e0.blocks = Object.assign({}, e0.blocks, { LBB: 1 });   // no retrograde conduction up the left bundle (as in runScenario)
-  const tV = ATRIAL_LEAD ? ATR_SENSE + S.lab.av : 0, g = labGeo(), intr = ATRIAL_LEAD ? intrinsicSources(e0) : [], res = [], lat = S.lab.lat || 0;
-  const actOnly = pace => { const p = HE.baseParams(S.H, e0); if (!ATRIAL_LEAD || ['focal', 'vt', 'chb'].includes(e0.rhythm)) p.cv[S.H.CL.AVN] = 0; p.sources = (intr || []).concat(pace); return HE.solve(S.H, p); };
+  const tV = trk ? atrialSense(e0) + S.lab.av : 0, g = labGeo(), intr = trk ? intrinsicSources(e0) : [], res = [], lat = S.lab.lat || 0;
+  const actOnly = pace => { const p = HE.baseParams(S.H, e0); if (!trk || ['focal', 'vt', 'chb'].includes(e0.rhythm)) p.cv[S.H.CL.AVN] = 0; p.sources = (intr || []).concat(pace); return HE.solve(S.H, p); };
   const score = (v, pl, m, vv) => { const lv = g.nodes[v][pl], pace = m === 'biv' ? [...rvSources(g, S.lab.rv, tV + Math.max(0, vv)), [lv, tV + Math.max(0, -vv) + lat]] : [[lv, tV + lat]];
     const a = actMetrics(actOnly(pace)); return { v, pl, m, vv, q: a.qrs, lag: a.lag, inter: a.inter, s: Math.abs(a.lag) + Math.abs(a.inter) + 0.5 * a.qrs }; };
   let n = 0;
