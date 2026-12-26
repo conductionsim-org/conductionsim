@@ -2265,6 +2265,10 @@ function labOpen(on) {
   S.lab.open = on; $('#lab').hidden = !on; $('#lab-btn').setAttribute('aria-pressed', on); syncTopr();
   // on: pacing starts (the last setting, else BiV) with the conduction map; off: pacing stops and the plain wave returns
   const rerun = () => runScenario(S.scen, { keepTimeline: true, fromPick: !!S.ectopic });
+  // like Curves, Lead Lab opens with the conduction system and Purkinje fibres hidden (the boxes stay usable); closing restores them
+  const vis = v => { $('#t-cs').checked = S.showCS = v[0]; $('#t-purk').checked = S.showPurk = v[1]; };
+  if (on) { S.lab.vis = [S.showCS !== false, S.showPurk !== false]; vis([false, false]); }
+  else if (S.lab.vis) { vis(S.lab.vis); S.lab.vis = null; }
   if (on) { if (S.lab.mode === 'off') { S.lab.mode = S.lab.last || 'biv'; rerun(); } else labUpdate(); setMode('cond'); }
   else { if (S.lab.mode !== 'off') { S.lab.last = S.lab.mode; S.lab.mode = 'off'; rerun(); } setMode('wave'); labUpdate(); }
 }
