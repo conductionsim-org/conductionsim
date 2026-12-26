@@ -1243,6 +1243,7 @@ async function fitDetail(fit) {
   let n = 0;
   const search = async (d, f, steps, lo, hi, label) => {
     let cur = f();
+    // up to two sweeps over every region per step size, keeping each move that helps
     for (const st of steps) for (let pass = 0; pass < 2; pass++) { let moved = false;
       for (let k = 0; k < d.length; k++) for (const sg of [1, -1]) { const old = d[k], nv = Math.max(lo, Math.min(hi, old + sg * st)); if (nv === old) continue;
         d[k] = nv; const v = f(); if (v > cur + 1e-4) { cur = v; moved = true; break; } d[k] = old;
@@ -1252,13 +1253,13 @@ async function fitDetail(fit) {
   };
   const pure = (Lm, Mm) => { let s = 0; for (const l of leads) s += corr(Lm[l], Mm[l]); return s / leads.length; };
   const pureQ = () => pure(shiftL(fieldLeads(atOf(), false, v0 - 10 + lag - PD, Wq + 10 + 2 * PD), Wq + 10, MQ), MQ);
-  const q0 = pureQ(); await search(dA, evalQ, [15, 8, 4, 2], FL.aLo, FL.aHi, 'regional activation'); const q1 = pureQ();
+  const q0 = pureQ(); await search(dA, evalQ, [8, 4], FL.aLo, FL.aHi, 'regional activation'); const q1 = pureQ();
   let t0 = null, t1 = null;
   if (MT[leads[0]].length > 40) {
     const atF = atOf();
     const evalT = () => { field(dR, fR); const R = new Float32Array(N); for (let i = 0; i < N; i++) R[i] = A.typ[i] <= 3 ? atF[i] + apd0[i] + fR[i] : Infinity; return score(shiftL(fieldLeads(R, true, v0 + lag + tS - PD, Wt - tS + 2 * PD), Wt - tS, MT), MT) - FL.lamR * rmsOf(dR); };
     const pureT = () => { field(dR, fR); const R = new Float32Array(N); for (let i = 0; i < N; i++) R[i] = A.typ[i] <= 3 ? atF[i] + apd0[i] + fR[i] : Infinity; return pure(shiftL(fieldLeads(R, true, v0 + lag + tS - PD, Wt - tS + 2 * PD), Wt - tS, MT), MT); };
-    t0 = pureT(); await search(dR, evalT, [40, 20, 10, 5], FL.rLo, FL.rHi, 'regional recovery'); t1 = pureT();
+    t0 = pureT(); await search(dR, evalT, [12, 12, 6], FL.rLo, FL.rHi, 'regional recovery'); t1 = pureT();
   }
   field(dA, fA); field(dR, fR);
   return { key: detailKey(fit.sc), dA: Float32Array.from(fA), dR: Float32Array.from(fR), vmin: sim.vmin, q0, q1, t0, t1 };
@@ -1380,7 +1381,9 @@ async function analyseImage(opts) {
   try { D = DG.digitize(im, o); } catch (err) { setStatus('Digitisation failed: ' + err.message, true); return; }
   m = DG.measure(D);
   // second reading with the learned trace finder (TraceNet); it wins when the two readings disagree on the beat count
-  const net = S.sampleName ? false : await traceNetReady();   // bundled samples are clean; uploads get the second look
+  // (for speed it runs only when the first reading looks doubtful: no usable traces, few beats, or beats that disagree)
+  const doubt = !m.ok || m.nBeats < 4 || (m.quality != null && m.quality < 0.7);
+  const net = S.sampleName || !doubt ? false : await traceNetReady();   // bundled samples are clean
   if (net) {
     setStatus('Checking the trace with the neural trace finder…'); await new Promise(r => setTimeout(r, 30));
     try {
