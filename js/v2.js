@@ -1753,8 +1753,25 @@ const DEMOS = {
   pace_lbbap_lbbb: { label: 'Left bundle branch area pacing in LBBB', sc: { rhythm: 'sinus', hr: 70, pr: 170, blocks: { LBB: 1 }, lvSlow: 1.7 }, lab: { ra: true, mode: 'rv', rv: 'lbbap' },
     note: 'Conduction system pacing beyond the block in the left bundle, an alternative to biventricular CRT: the LV activates through its own fascicles and the QRS narrows from about 165 to 115 ms (Huang, Circulation 2025).' }
 };
+// an example's name follows its rate where the definition depends on it: sinus rhythm under 60/min is sinus
+// bradycardia and over 100/min sinus tachycardia (100 itself counts as tachycardia); atrial fibrillation gets a slow or
+// rapid ventricular response; an atrial focus at 100/min or less is an ectopic atrial rhythm, and a ventricular one an
+// accelerated idioventricular rhythm
+const SINUS_DX = ['avb1', 'lbbb', 'rbbb', 'lafb', 'er'];
+const AIVR_NAME = { vt_rvot: 'Accelerated idioventricular rhythm, outflow tract (RVOT)', vt_apex: 'Accelerated idioventricular rhythm, LV apical exit', vt_inf: 'Accelerated idioventricular rhythm, LV inferobasal exit' };
+function demoLabel(k, hr) {
+  const d = DEMOS[k]; if (!d) return null; const L = d.label; if (!isFinite(hr)) return L; hr = Math.round(hr);
+  const sinus = hr < 60 ? 'Sinus bradycardia' : hr >= 100 ? 'Sinus tachycardia' : 'Normal sinus rhythm';
+  if (k === 'normal') return sinus;
+  if (SINUS_DX.includes(k)) return hr < 60 || hr >= 100 ? L + ', ' + sinus.toLowerCase() : L;
+  if (k === 'af') return hr < 60 ? L + ', slow ventricular response' : hr > 100 ? L + ', rapid ventricular response' : L;
+  if (k === 'eat' && hr <= 100) return 'Ectopic atrial rhythm, low right atrial focus';
+  if (AIVR_NAME[k] && hr <= 100) return AIVR_NAME[k];
+  return L;
+}
+function pickRateName() { const k = $('#sel-demo').value; if (!DEMOS[k] || S.rec || !S.scen || S.ectopic) return; setPick(demoLabel(k, scenRate(S.scen))); }
 function loadDemo(k) {
-  const d = DEMOS[k]; if (!d) return; setPick(d.label);
+  const d = DEMOS[k]; if (!d) return; setPick(demoLabel(k, d.sc.hr));
   // a paced example sets the leads; the next unpaced example stops pacing and puts back the lead settings from before
   const LK = ['vein', 'pole', 'rv', 'mode', 'ra', 'av', 'vv', 'lat'];
   if (d.lab) { if (!S.lab.demo) S.lab.pre = Object.fromEntries(LK.map(k => [k, S.lab[k]]));
@@ -1879,7 +1896,7 @@ function buildPicker() {
   const groups = PICK_GROUPS.map(([g, vs]) => [g, vs.filter(v => name[v])]);
   for (const [g, vs] of groups) { if (!vs.length) continue; const h = document.createElement('div'); h.className = 'grp'; h.textContent = g; box.appendChild(h); vs.forEach(btn); }
 }
-function syncPick() { const v = $('#sel-demo').value; document.querySelectorAll('#pick-menu .opt').forEach(b => b.classList.toggle('on', b.dataset.v === v)); const o = $('#sel-demo').selectedOptions[0]; if (v && o) setPick(o.textContent); }
+function syncPick() { const v = $('#sel-demo').value; document.querySelectorAll('#pick-menu .opt').forEach(b => b.classList.toggle('on', b.dataset.v === v)); const o = $('#sel-demo').selectedOptions[0]; if (v && o) setPick(o.textContent); pickRateName(); }
 function setPick(t) { $('#pick-name').textContent = t; }
 
 // ---------------------------------------------------------------- heart-rate slider (modeled rhythms only: a recording
@@ -1912,7 +1929,7 @@ function bindBpm() {
     if (busy || pend == null || !S.scen || S.rec) return; const hr = pend; pend = null; busy = true;
     const frac = S.timeline ? S.t / S.timeline.dur : 0, sc = scenWithRate(S.scen, hr);
     if (S.ectopic) S.ectopic.prev = scenWithRate(S.ectopic.prev, hr);
-    runScenario(sc, { keepTimeline: true, fromPick: !!S.ectopic }); buildTimeline(); drawStrip(); drawCompare();
+    runScenario(sc, { keepTimeline: true, fromPick: !!S.ectopic }); buildTimeline(); drawStrip(); drawCompare(); pickRateName();
     if (S.timeline) S.t = frac * S.timeline.dur;
     busy = false; if (pend != null) requestAnimationFrame(apply);
   };
