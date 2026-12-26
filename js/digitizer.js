@@ -1051,7 +1051,7 @@
     // Dec 2026). Onset: back from the steepest point until the slope stays under 4 % of its peak (a slurred start, as in a
     // focal VT or a delta wave, counts). Offset: the last point above 13 % before 34 ms of quiet (the ST segment), so the
     // notches and plateaus of a bundle branch block do not end the QRS early
-    const { on, off } = qrsBounds(med, names, n, pre, fs, rrMed);
+    let { on, off } = qrsBounds(med, names, n, pre, fs, rrMed);
     let qrs = (off - on) / fs * 1000;
     // separate-snippet columns: the onset is the common aligned one, the width the widest column's own (QRS duration runs
     // from the earliest onset to the latest offset in any lead)
