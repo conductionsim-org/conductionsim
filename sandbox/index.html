@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ConductionSim sandbox</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser.">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+
+<link rel="stylesheet" href="css/v2.css?v=sb20261226a">
+<link rel="stylesheet" href="css/v2-light.css?v=sb20261226a" media="(prefers-color-scheme: light)">
+</head>
+<body>
+<div id="loading"><div class="pulse"></div></div>
+
+<canvas id="view" aria-label="3D heart in the chest: drag to turn, scroll to zoom, click to place an ectopic focus"></canvas>
+<div id="labels"></div><div id="view-msg"></div>
+
+<!-- top bar -->
+<button class="brand" id="brand-btn" aria-haspopup="true" aria-expanded="false" aria-controls="brand-menu"><img src="img/favicon.svg" alt="" width="20" height="20"><span>ConductionSim.org</span></button>
+<nav id="brand-menu" class="pop brand-menu" hidden><a href="./">Home</a><a href="../about.html">About</a></nav>
+
+<div id="ekg-pick">
+  <div class="bar">
+    <button id="btn-play" aria-label="Pause"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"/></svg></button>
+    <button id="btn-spd" aria-label="Playback speed: slow motion. Switch to real time" title="Real time (1×) or slow motion">0.1×</button>
+    <button id="pick-btn" aria-haspopup="listbox" aria-expanded="false"><span id="pick-name">Normal sinus rhythm</span></button>
+  </div>
+  <div id="bpm" class="bpm"><output id="bpm-val" for="bpm-in">72</output><span class="u">bpm</span><input id="bpm-in" type="range" min="30" max="220" step="1" value="72" aria-label="Heart rate, beats per minute"></div>
+  <div id="pick-menu" class="pop" hidden>
+    <label class="upl" for="file"><b>Upload EKG</b></label>
+    <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" hidden>
+    <div id="pick-list" role="listbox"></div>
+  </div>
+  <div id="status" aria-live="polite"></div>
+</div>
+
+<div class="topr">
+  <button id="wv-btn" class="pill" aria-pressed="false">Maps</button>
+  <button id="cv-btn" class="pill" aria-pressed="false">VCG</button>
+  <button id="lab-btn" class="pill" aria-pressed="false">Lead Lab</button>
+</div>
+
+<!-- Waves: the map shown on the heart -->
+<section id="waves" hidden aria-label="Maps">
+  <div class="lab-h"><b>Maps</b><button id="wv-x" class="ic" aria-label="Close">✕</button></div>
+  <div class="seg" id="maps-seg" role="radiogroup" aria-label="Map">
+    <!-- Wave and Conduction maps are kept in js/v2.js (setMode) but not offered here -->
+    <button data-m="act" class="on">Activation</button><button data-m="rep">Repolarization</button>
+  </div>
+</section>
+<div id="maps">
+  <!-- shown with every module -->
+  <button id="vis-tog" class="pill" aria-expanded="false">Layers</button>
+  <div class="vis">
+    <label><input id="t-cs" type="checkbox" autocomplete="off" checked> Conduction system</label>
+    <label><input id="t-purk" type="checkbox" autocomplete="off" checked> Purkinje fibers</label>
+    <label><input id="t-tor" type="checkbox" autocomplete="off"> Torso</label>
+    <label><input id="t-elec" type="checkbox" autocomplete="off"> Electrodes</label>
+    <label><input id="t-lab" type="checkbox" autocomplete="off"> Labels</label>
+    <label><input id="t-ekg" type="checkbox" autocomplete="off" checked> Surface EKG</label>
+  </div>
+  <div id="legend" hidden><canvas id="legend-c" width="14" height="150"></canvas><div class="lv"><span id="lg-hi"></span><span id="lg-mid"></span><span id="lg-lo"></span></div><div id="lg-key"></div></div>
+</div>
+
+<!-- bottom-right: resultant vs modeled 12-lead -->
+<div id="ekg-card">
+  <div class="card-h"><span class="lg"><i class="sw ref"></i><span id="lg-ref">EKG</span><i class="sw mod"></i><span id="lg-mod">Model</span></span><span id="card-qrs"></span><button id="card-12" class="ic" aria-pressed="false" title="Show all 12 leads" aria-label="Show all 12 leads">12</button><button id="card-x" class="ic" title="Enlarge" aria-label="Enlarge">⤢</button></div>
+  <div id="lead-chips" class="chips"></div>
+  <div class="cmpw"><canvas id="cmp"></canvas><canvas id="cmp-cur"></canvas></div>
+  <div id="src" hidden>
+    <div class="row">
+      <select id="sel-layout" title="Layout"><option value="auto">auto</option><option>3x4</option><option>3x4+1</option><option>3x4+2</option><option>3x4+3</option><option>6x2</option><option>12x1</option></select>
+      <select id="sel-speed" title="Paper speed"><option value="25">25 mm/s</option><option value="50">50 mm/s</option></select>
+      <label><input id="chk-trace" type="checkbox" autocomplete="off" checked> traces</label>
+      <button class="btn" id="btn-reanalyse">Re-analyse</button>
+      <button class="btn" id="btn-pedit" aria-pressed="false" disabled>P waves</button><button class="btn" id="btn-pauto" hidden>Auto P</button><span id="p-sum"></span>
+    </div>
+    <div id="ecg-wrap" class="empty"><canvas id="ecg-img"></canvas></div>
+  </div>
+</div>
+
+<!-- Frank and other orthogonal curves -->
+<section id="curves" class="side" hidden aria-label="VCG (orthogonal curves)">
+  <div class="lab-h"><b>VCG</b><button id="cv-x" class="ic" aria-label="Close">✕</button></div>
+  <div class="chips" id="cv-sel"></div>
+  <div class="cvrow"><div class="seg sm" id="cv-win"><button data-w="P">P</button><button data-w="QRS" class="on">QRS</button><button data-w="T" class="on">T</button></div><div class="seg sm"><button id="cv-str" aria-pressed="false" title="Stretch the curves along time, from the central terminal to the apex">Stretched</button></div><button id="cv-none" class="desel">Deselect All</button></div>
+  <canvas id="cv-time" aria-label="Time axis, milliseconds from QRS onset"></canvas>
+  <div id="cv-plots"></div>
+</section>
+
+<!-- Lead Lab -->
+<section id="lab" hidden aria-label="Lead Lab">
+  <div class="lab-h"><b>Lead Lab</b><button id="lab-x" class="ic" aria-label="Close">✕</button></div>
+  <div id="lab-sug" class="sug"></div>
+  <div class="lab-b">
+    <div class="fld"><span>Vein</span><div class="seg sm" id="lab-vein"></div></div>
+    <div class="fld"><span>Pole</span><div class="seg sm" id="lab-pole"></div></div>
+    <div class="fld"><span>RV lead</span><div class="seg sm" id="lab-rv"></div></div>
+    <div class="fld"><span>Pacing</span><div class="seg sm" id="lab-mode"><button data-v="off">Off</button><button data-v="rv">RV</button><button data-v="lv">LV</button><button data-v="biv">BiV</button></div></div>
+    <div class="fld" id="lab-av-row" hidden><span>AV</span><input id="lab-av" type="range" min="60" max="220" step="10" value="120"><output id="lab-av-v">120 ms</output></div>
+    <div class="fld"><span>VV</span><input id="lab-vv" type="range" min="-40" max="40" step="10" value="0"><output id="lab-vv-v">0 ms</output></div>
+    <div class="fld"><span>LV latency</span><div class="seg sm" id="lab-lat"><button data-v="0">0</button><button data-v="20">20</button><button data-v="40">40</button><button data-v="60">60 ms</button></div></div>
+  </div>
+  <div class="lab-m" id="lab-metrics"></div>
+  <div class="lab-e" id="lab-ecg"></div>
+  <div class="lab-ven" id="lab-ven" aria-label="Coronary veins"></div>
+  <div class="share" id="lab-share"><i class="o-int"></i><i class="o-rv"></i><i class="o-lv"></i></div>
+  <div class="sharek"><span><i class="o-int"></i>Intrinsic</span><span><i class="o-rv"></i>RV</span><span><i class="o-lv"></i>LV</span></div>
+  <div class="saves">
+    <div class="saves-h"><b>Saved settings</b><button id="lab-save" class="btn sm">Quick save</button></div>
+    <div id="lab-saves"></div>
+  </div>
+</section>
+
+<footer class="disc">Educational use only · <a href="../about.html">About</a></footer>
+
+<select id="sel-demo" hidden aria-hidden="true" tabindex="-1"></select>
+<div id="drop">Drop the EKG file</div>
+<div id="consent" hidden role="dialog" aria-modal="true" aria-labelledby="consent-h">
+  <div class="box">
+    <h2 id="consent-h">Before you upload</h2>
+    <ul>
+      <li><b>Educational use only.</b> ConductionSim is a teaching simulation. It is not a medical device and must not be used for diagnosis, treatment or procedure planning.</li>
+      <li><b>Your file stays on this device.</b> The EKG is read inside your browser; nothing is uploaded to a server.</li>
+      <li><b>Remove identifiers.</b> Crop out names, dates of birth and record numbers before sharing screenshots.</li>
+    </ul>
+    <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
+  </div>
+</div>
+<script src="js/engine.js?v=sb20261226a"></script>
+<script src="js/digitizer.js?v=sb20261226a"></script>
+<script src="js/tracenet.js?v=sb20261226a"></script>
+<script src="js/interpret.js?v=sb20261226a"></script>
+<script src="js/ekgshare.js?v=sb20261226a"></script>
+<script src="js/vcgmath.js?v=sb20261226a"></script>
+<script src="../assets/torso.js?v=sb20261226a"></script>
+<script src="js/v2.js?v=sb20261226a"></script>
+</body>
+</html>

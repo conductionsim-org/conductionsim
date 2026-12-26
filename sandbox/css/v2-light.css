@@ -1,0 +1,319 @@
+/* SANDBOX cotton-candy theme: never upload to conductionsim.org.
+   #F991CC #E2AFDE #D3C2CE #D3D2C7 #E2E1B9, with plum #6a1250 text and hot pink #d81b84 accents */
+/* ConductionSim v2 — LIGHT theme, loaded only when the device prefers light (media attribute on its <link>); it
+   repeats v2.css with light colours, so the two must keep the same rules. One page: the heart in the chest, everything else on demand.
+   palette: Forest Green #6a1250 · Kelly Green #d81b84 · Mint #f991cc · Pistachio #e2e1b9, with the teal greys
+   G88 #84246a · G72 #963878 · G56 #b8629f · G40 #c974ae · G32 #e2afde · G24 #e2afde · G16 #e2afde · G10 #d3c2ce · G6 #f991cc · G2 #e2e1b9 */
+:root{color-scheme:light;--bg:#f991cc;--gl:rgba(226,225,185,.94);--ln:rgba(106,18,80,.1);--ln2:rgba(106,18,80,.18);--tx:#6a1250;--mu:#963878;--trace:#6a1250;--acc:#d81b84;--glow:rgba(216,27,132,.3);--ui:#d81b84;--ui-on:#d81b84;--sage:#d81b84;--tan:#d81b84;--rose:#ff8a8a;--blue:#d81b84;--baltic:#963878;--taupe:#c974ae}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,select,input{font:inherit;color:inherit}
+a{color:#84246a}
+#view{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;cursor:grab;touch-action:none}
+#view:active{cursor:grabbing}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;transform:translate(8px,-50%);font-size:11px;color:#6a1250;background:rgba(226,225,185,.96);padding:1px 6px;border-radius:4px;white-space:nowrap;border-left:2px solid #b8629f}
+#view-msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mu);pointer-events:none}
+
+.pill{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:17px;border:1px solid var(--ln2);background:var(--gl);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;text-decoration:none;color:var(--tx);white-space:nowrap}
+.pill:hover{border-color:rgba(106,18,80,.3)}.pill.ghost{color:var(--mu)}
+.pill[aria-pressed=true]{border-color:#d81b84;background:rgba(216,27,132,.12);color:#6a1250}
+.round{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:38px;height:38px;padding:0 11px;border-radius:19px;border:1px solid var(--ln2);background:var(--gl);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer}
+.round.sm{min-width:0;height:30px;padding:0 9px;font-size:11.5px;color:var(--mu);font-variant-numeric:tabular-nums}
+.round:hover{border-color:rgba(106,18,80,.3)}
+.btn{background:rgba(106,18,80,.04);border:1px solid var(--ln);border-radius:7px;padding:4px 9px;cursor:pointer}.btn:hover{border-color:var(--ln2)}.btn.pri{background:#d3c2ce;border-color:#e2afde;color:#6a1250}.btn:disabled{opacity:.45;cursor:default}.btn[aria-pressed=true]{background:#e2afde;border-color:#b8629f}
+.ic{background:none;border:0;color:var(--mu);cursor:pointer;font-size:14px;padding:2px 4px;line-height:1}.ic:hover{color:var(--tx)}
+.pop{position:absolute;background:rgba(226,225,185,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--ln2);border-radius:12px;box-shadow:0 14px 40px rgba(106,18,80,.14);z-index:10}
+:focus-visible{outline:2px solid #84246a;outline-offset:2px}
+
+.brand{position:fixed;top:14px;left:16px;display:flex;gap:8px;align-items:center;color:var(--tx);text-decoration:none;font-weight:600;font-size:14px;z-index:5;opacity:.9}
+.topr{position:fixed;top:12px;right:14px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:5}
+.topr.row{flex-direction:row}
+
+/* EKG picker */
+#ekg-pick{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);z-index:8;display:flex;flex-direction:column-reverse;align-items:center}
+#ekg-pick .bar{display:flex;align-items:stretch;height:46px;width:min(440px,calc(100vw - 2 * min(380px,40vw) - 90px));min-width:280px;border:1.5px solid rgba(106,18,80,.3);border-radius:25px;background:rgba(226,225,185,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 0 16px rgba(106,18,80,.07);overflow:hidden}
+#btn-play{flex:none;width:52px;border:0;border-right:1px solid rgba(106,18,80,.14);background:none;color:var(--ui);font-size:14px;cursor:pointer}
+#btn-play:hover{background:rgba(106,18,80,.06)}
+#pick-btn{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 18px;border:0;background:none;color:var(--tx);font-size:13.5px;font-weight:300;letter-spacing:.01em;cursor:pointer}
+#pick-btn:hover{background:rgba(106,18,80,.04)}
+#pick-name{overflow:hidden;text-overflow:ellipsis}
+.caret{color:var(--mu);font-size:12px}
+#pick-menu{bottom:56px;left:50%;transform:translateX(-50%);width:min(420px,92vw);max-height:min(70vh,560px);overflow:auto;padding:8px}
+.upl{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border:1px dashed #c974ae;border-radius:9px;cursor:pointer;margin-bottom:6px;color:var(--tx)}
+.upl:hover{border-color:rgba(106,18,80,.35);background:rgba(106,18,80,.04)}.upl span{color:var(--mu);font-size:11.5px}
+.grp{color:var(--mu);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;padding:9px 8px 3px}
+.opt{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:6px 8px;cursor:pointer;color:#84246a}
+.opt .tag{flex:none;font-size:10px;color:#963878;border:1px solid rgba(216,27,132,.3);border-radius:6px;padding:0 5px}
+.opt:hover,.opt:focus-visible{background:rgba(106,18,80,.06)}.opt.on{color:#6a1250;background:rgba(106,18,80,.09)}
+#status{margin-bottom:7px;color:var(--mu);font-size:11.5px;max-width:min(560px,80vw);text-align:center;background:rgba(226,225,185,.92);padding:2px 10px;border-radius:9px;transition:opacity .6s;pointer-events:none}
+#status:empty{display:none}#status.fade{opacity:0}#status.err{color:#ff8a8a}
+
+/* maps */
+#maps{position:fixed;left:14px;top:50%;transform:translateY(-50%);z-index:6;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+#waves{position:fixed;right:14px;top:58px;width:210px;z-index:7;background:rgba(226,225,185,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--ln2);border-radius:12px;padding:10px 10px 10px;box-shadow:0 14px 40px rgba(106,18,80,.14)}
+#waves[hidden]{display:none}
+.vis{display:grid;gap:6px;background:rgba(226,225,185,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--ln2);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--mu)}
+.vis label{display:flex;gap:7px;align-items:center;cursor:pointer;white-space:nowrap}
+.lab.axlab{font-size:12px;font-weight:600;color:#84246a;background:none;border:0;padding:0;transform:translate(-50%,-50%);text-shadow:0 0 3px #fff,0 0 2px #fff;pointer-events:none}
+.lab.elab{font-size:10px;color:#84246a;background:none;border:0;padding:0;transform:translate(6px,-50%);text-shadow:0 0 3px #fff,0 0 2px #fff}
+.vis input{accent-color:var(--ui);margin:0}
+.seg{display:flex;flex-direction:column;gap:2px}
+.seg button{background:none;border:0;border-radius:7px;padding:7px 9px;text-align:left;cursor:pointer;color:#84246a}
+.seg button:hover{background:rgba(106,18,80,.06)}.seg button.on{background:rgba(216,27,132,.14);color:#6a1250}
+.tog{border-top:1px solid var(--ln);margin-top:6px;padding:7px 4px 2px;display:grid;gap:5px;color:var(--mu);font-size:12px}
+.tog label{display:flex;gap:7px;align-items:center;cursor:pointer}
+#legend{display:flex;gap:6px;align-items:stretch;background:rgba(226,225,185,.92);padding:6px 8px;border-radius:9px;font-size:10.5px;color:var(--mu);font-variant-numeric:tabular-nums}
+#legend[hidden]{display:none}
+#legend canvas{width:10px;height:150px;border-radius:3px}
+#legend .lv{display:flex;flex-direction:column;justify-content:space-between}
+#lg-key{display:flex;flex-direction:column;gap:5px;justify-content:center}#lg-key:empty{display:none}
+#lg-key span{display:flex;gap:6px;align-items:center}#lg-key i{width:10px;height:10px;border-radius:2px;display:inline-block}
+
+/* EKG card */
+#ekg-card[hidden]{display:none}
+#ekg-card{position:fixed;right:14px;bottom:30px;width:min(380px,40vw);background:var(--gl);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--ln2);border-radius:12px;z-index:6;padding:6px 8px 8px}
+.card-h{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--mu);padding:0 2px 4px;min-height:18px}
+.card-h .lg{display:flex;align-items:center;gap:5px;flex:1}
+.sw{display:inline-block;width:14px;height:2px;border-radius:1px}.sw.ref{background:#d81b84}.sw.mod{background:var(--trace);margin-left:8px}
+#card-qrs{font-variant-numeric:tabular-nums}
+.cmpw{position:relative;height:170px;border-radius:7px;background:rgba(226,225,185,.92)}
+#cmp,#cmp-cur{position:absolute;inset:0;width:100%;height:100%}#cmp-cur{pointer-events:none}
+#ekg-card.big{width:min(980px,calc(100vw - 28px));bottom:30px}
+#ekg-card.big .cmpw{height:min(44vh,420px)}
+#src{margin-top:8px}#src[hidden]{display:none}
+#src .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;color:var(--mu);font-size:12px}
+#src select{background:#f991cc;border:1px solid var(--ln);border-radius:6px;padding:3px 6px}
+#ecg-wrap{position:relative;border:1px solid var(--ln);border-radius:8px;overflow:auto;max-height:34vh;background:#fff}
+#ecg-wrap.empty{display:none}
+#ecg-img{width:100%;display:block;cursor:crosshair}#ecg-wrap.pedit #ecg-img{cursor:copy}
+
+/* lab */
+#lab{position:fixed;right:14px;top:58px;width:330px;max-height:calc(100vh - 330px);overflow:auto;z-index:7;background:rgba(226,225,185,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--ln2);border-radius:12px;padding:10px 12px 12px;box-shadow:0 14px 40px rgba(106,18,80,.14)}
+#lab[hidden]{display:none}
+.lab-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.sug{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.sug button{background:rgba(106,18,80,.03);border:1px solid var(--ln);border-radius:9px;padding:7px 6px;cursor:pointer;text-align:left;font-size:11.5px;line-height:1.3;color:#84246a;min-height:58px}
+.sug button b{display:block;color:var(--ui);font-size:12px}.sug button .q{color:var(--mu);font-variant-numeric:tabular-nums}
+.sug button.on{border-color:var(--ui-on);background:rgba(106,18,80,.06)}.sug button:hover{border-color:#c974ae}
+.sug .wait{grid-column:1/-1;color:var(--mu);font-size:11.5px;padding:8px 2px}
+.lab-b{display:grid;gap:8px}
+.fld{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:8px}
+.fld>span{color:var(--mu);font-size:11.5px}
+.seg.sm{flex-direction:row;flex-wrap:wrap;grid-column:2/4;gap:3px}
+.seg.sm button{padding:4px 8px;border:1px solid var(--ln);font-size:12px;text-align:center}
+.seg.sm button.on{border-color:var(--ui-on)}
+.fld input[type=range]{width:100%;accent-color:var(--ui)}
+.fld output{color:var(--mu);font-size:11.5px;min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+.saves{border-top:1px solid var(--ln);margin-top:12px;padding-top:10px}
+.saves-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px}
+.btn.sm{font-size:11.5px;padding:4px 10px;border-radius:14px;border:1px solid var(--ln2);background:rgba(106,18,80,.05);color:var(--tx);cursor:pointer}.btn.sm:hover{border-color:var(--ui-on)}
+#lab-saves{display:grid;gap:5px}#lab-saves:empty::after{content:"Nothing saved yet.";color:var(--mu);font-size:11.5px}
+.sv{display:flex;align-items:stretch;border:1px solid var(--ln);border-radius:8px;background:rgba(106,18,80,.03)}
+.sv.on{border-color:var(--ui-on)}
+.sv .go{flex:1;min-width:0;text-align:left;background:none;border:0;padding:6px 8px;cursor:pointer;color:#84246a;font-size:11.5px;line-height:1.35}
+.sv .go:hover{background:rgba(106,18,80,.05)}.sv .go b{color:var(--tx);font-weight:600}.sv .go .q{color:var(--mu);font-variant-numeric:tabular-nums}
+.sv .del{flex:none;width:28px;background:none;border:0;border-left:1px solid var(--ln);color:var(--mu);cursor:pointer}.sv .del:hover{color:#ff8a8a}
+.lab-m{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 8px}
+.lab-m>div{background:rgba(106,18,80,.03);border:1px solid var(--ln);border-radius:8px;padding:6px 7px}
+.lab-m .k{color:var(--mu);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}
+.lab-m .v{font-size:16px;font-variant-numeric:tabular-nums}.lab-m .d{font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
+.lab-m .d.good{color:#d81b84}.lab-m .d.bad{color:#ff8a8a}
+.share{display:flex;height:8px;border-radius:4px;overflow:hidden;background:rgba(106,18,80,.05)}
+.share i{display:block;height:100%;transition:width .3s}
+.o-int{background:#b39aab}.o-rv{background:#7a4fd0}.o-lv{background:#d81b84}
+.sharek{display:flex;gap:12px;font-size:11px;color:var(--mu);margin-top:5px}.sharek span{display:flex;gap:5px;align-items:center}.sharek i{width:9px;height:9px;border-radius:2px;display:inline-block}
+
+.disc{position:fixed;left:16px;bottom:8px;font-size:11px;color:#b8629f;z-index:4}
+.disc a{color:#963878;text-decoration:none}.disc a:hover{color:#6a1250;text-decoration:underline}
+
+#loading{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:20;color:var(--mu)}
+#loading .pulse{width:40px;height:40px;border-radius:50%;background:#84246a;animation:beat 1s infinite}
+@keyframes beat{0%,100%{transform:scale(.75);opacity:.6}15%{transform:scale(1);opacity:1}}
+#drop{position:fixed;inset:0;background:rgba(106,18,80,.05);border:3px dashed #84246a;display:none;align-items:center;justify-content:center;font-size:18px;z-index:30;pointer-events:none}#drop.on{display:flex}
+#consent{position:fixed;inset:0;background:rgba(226,225,185,.96);display:flex;align-items:center;justify-content:center;z-index:40;padding:16px}
+#consent[hidden]{display:none}
+#consent .box{max-width:520px;background:#f991cc;border:1px solid var(--ln);border-radius:14px;padding:22px 24px}
+#consent h2{margin:0 0 10px;font-size:18px}#consent li{margin:6px 0;color:#84246a}
+#consent .act{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+
+#lead-chips{display:none}
+@media (min-width:821px) and (max-width:1180px){#ekg-pick{left:calc((100vw - min(380px,40vw) - 28px) / 2)}#ekg-pick .bar{width:min(440px,calc(100vw - min(380px,40vw) - 80px))}}
+@media (max-width:820px){
+  .brand{top:13px;left:14px}.brand span{display:none}
+  .topr{top:10px;right:10px;gap:6px;flex-direction:row}.topr .pill{height:32px;padding:0 12px;font-size:13px}.topr .ghost{display:none}
+  #ekg-pick{top:auto;bottom:206px;left:12px;right:12px;transform:none;width:auto}
+  #ekg-pick .bar{width:100%;min-width:0;height:44px}
+  #pick-btn{font-size:13px}
+  #pick-menu{left:0;right:0;transform:none;width:auto;max-height:60vh}
+  #status{max-width:92vw}
+  #legend{display:none}
+  #maps{top:52px;left:10px;transform:none}
+  .vis{padding:6px 8px;font-size:11px;gap:4px}
+  #ekg-card{left:12px;right:12px;width:auto;bottom:24px;padding:6px 8px 8px}
+  #ekg-card .cmpw{height:104px}
+  #lead-chips{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;margin:0 0 6px;scrollbar-width:none}
+  #lead-chips::-webkit-scrollbar{display:none}
+  #lead-chips button{flex:none;min-width:38px;padding:5px 7px}
+  #ekg-card.big{left:0;right:0;bottom:0;width:auto;border-radius:16px 16px 0 0;padding-bottom:22px}
+  #ekg-card.big #lead-chips{display:none}
+  #ekg-card.big .cmpw{height:min(58vh,520px)}
+  #lab,#curves,#waves{left:0;right:0;bottom:0;top:auto;width:auto;max-height:64vh;border-radius:16px 16px 0 0;z-index:9;padding-bottom:20px}
+  #cv-plots{grid-template-columns:repeat(3,1fr)}
+  #cv-plots.one{grid-template-columns:1fr;max-width:260px;margin:0 auto}
+  .disc{left:0;right:0;bottom:5px;text-align:center;font-size:9.5px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* curves panel */
+#curves{position:fixed;right:14px;top:58px;width:340px;max-height:calc(100vh - 290px);overflow:auto;z-index:7;background:rgba(226,225,185,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--ln2);border-radius:12px;padding:10px 12px 12px;box-shadow:0 14px 40px rgba(106,18,80,.14)}
+#curves[hidden]{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.chips button{background:rgba(106,18,80,.03);border:1px solid var(--ln);border-radius:6px;padding:3px 7px;font-size:11.5px;cursor:pointer;color:#84246a;font-variant-numeric:tabular-nums}
+.chips button.on{border-color:var(--ui-on);color:#6a1250;background:rgba(106,18,80,.08)}
+.chips .br{flex-basis:100%;height:0}
+.cvrow{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.cvrow .seg.sm{grid-column:auto}
+.cvchk input{accent-color:var(--ui)}
+.cvchk{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mu);cursor:pointer}
+#cv-plots{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#cv-plots.one{grid-template-columns:1fr}
+#cv-plots.none{display:block}.cv-empty{margin:6px 2px;color:var(--mu);font-size:12px}
+#cv-plots.multi{grid-template-columns:repeat(3,1fr)}
+#cv-plots.multi figcaption{font-size:9.5px}
+#cv-plots figure{margin:0;position:relative;aspect-ratio:1/1;background:rgba(226,225,185,.92);border-radius:7px}
+#cv-time{display:block;width:100%;height:34px;margin:0 0 6px}
+#cv-plots canvas{position:absolute;inset:0;width:100%;height:100%}
+#cv-plots figcaption{position:absolute;left:6px;top:4px;font-size:10.5px;color:var(--mu);pointer-events:none}
+@media (max-width:820px){#curves,#lab{left:0;right:0;bottom:0;top:auto;width:auto;max-height:64vh;border-radius:16px 16px 0 0;z-index:9;padding-bottom:20px}#cv-plots.one{max-width:260px;margin:0 auto}}
+
+/* phones, a module sheet open: the sheet keeps to the lower part of the screen, the curve plots scroll sideways in one
+   row, and the checkbox box steps aside, so the heart (lifted into the top part by the camera) stays in view */
+@media (max-width:820px){
+  #lab,#curves,#waves{max-height:46vh}
+  #cv-plots,#cv-plots.one,#cv-plots.multi{display:flex;overflow-x:auto;gap:6px;max-width:none;margin:0;scroll-snap-type:x mandatory;padding-bottom:4px}
+  #cv-plots.none{display:block}
+  #cv-plots figure{flex:0 0 118px;width:118px;height:118px;aspect-ratio:auto;scroll-snap-align:start}
+  body.sheet .vis{display:none}
+}
+
+/* rhythm picker: it opens upward from the bar, so "Upload EKG" sits at the bottom, next to the bar, and only the list
+   above it scrolls; the menu never grows past the top of the screen */
+#pick-menu{display:flex;flex-direction:column;overflow:hidden;max-height:min(70vh,560px,calc(100vh - 150px))}
+#pick-menu[hidden]{display:none}
+#pick-list{order:1;flex:1 1 auto;min-height:0;overflow:auto}
+#pick-menu .upl{order:2;flex:none;margin:6px 0 0}
+@media (max-width:820px){#pick-menu{max-height:calc(100vh - 340px);max-height:calc(100dvh - 330px)}}
+
+/* phones, Waves open: the sheet stays compact and the rhythm bar and 12-lead strip ride on top of it (--sh, --ch: sheet
+   and card heights, set from js) */
+@media (max-width:820px){
+  #waves{padding:12px 12px calc(8px + env(safe-area-inset-bottom))}
+  #waves .lab-h{padding-left:9px;margin-bottom:4px}
+  body.sheet-wv #ekg-card{bottom:calc(var(--sh,0px) + 8px)}
+  body.sheet-wv #ekg-pick{bottom:calc(var(--sh,0px) + var(--ch,170px) + 18px)}
+}
+
+/* phones, Curves open: a compact sheet so the heart keeps most of the screen. The curve choices scroll sideways in one
+   row (faded at the right edge to show there is more), and the plots are smaller */
+@media (max-width:820px){
+  #curves{padding:10px 12px calc(8px + env(safe-area-inset-bottom));max-height:42vh}
+  #curves .lab-h{margin-bottom:6px}
+  #cv-sel{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:6px;padding-right:24px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+  #cv-sel::-webkit-scrollbar{display:none}
+  #cv-sel .br{display:none}
+  #cv-sel button{flex:none}
+  #curves .cvrow{margin-bottom:4px}
+  #cv-time{height:30px;margin-bottom:4px}
+  #cv-plots figure{flex:0 0 92px;width:92px;height:92px}
+}
+/* phones, Curves or Lead Lab open: the rhythm bar and 12-lead strip (which would sit behind the sheet) are tucked away */
+@media (max-width:820px){body.sheet:not(.sheet-wv) #ekg-pick,body.sheet:not(.sheet-wv) #ekg-card:not(.big){visibility:hidden}}
+
+/* Curves choices in four kinds: lead pairs (teal), Frank's (lavender), the groups (green), Deselect All (muted red) */
+#cv-sel button.fr{color:#5b46a3;border-color:rgba(106,82,179,.35)}#cv-sel button.fr.on{border-color:#6a52b3;background:rgba(106,82,179,.12);color:#3f2d82}
+#cv-sel button.gp{color:#3f7a33;border-color:rgba(63,122,51,.35)}#cv-sel button.gp.on{border-color:#3f7a33;background:rgba(63,122,51,.12);color:#2c5a23}
+.cvrow{justify-content:flex-start;gap:8px}
+.desel{background:rgba(255,138,138,.08);border:1px solid rgba(255,138,138,.6);border-radius:7px;padding:4px 9px;font-size:12px;color:#ff8a8a;cursor:pointer}
+.desel:hover{border-color:#ff8a8a;background:rgba(255,138,138,.16)}
+/* phones: a minimised sheet keeps only its title bar */
+@media (max-width:820px){#waves.min>:not(.lab-h),#curves.min>:not(.lab-h),#lab.min>:not(.lab-h){display:none}.min .lab-h{margin-bottom:0;cursor:pointer}.lab-h .ic{font-size:16px;padding:2px 8px}}
+.fld[hidden]{display:none}
+/* the display checkboxes: always shown on wider screens; on phones folded into a Layers button, available with any sheet */
+#vis-tog{display:none}
+@media (max-width:820px){
+  #vis-tog{display:inline-flex;height:30px;padding:0 12px;font-size:12px}
+  #vis-tog[aria-expanded=true]{border-color:var(--ui-on)}
+  #maps .vis,body.sheet #maps .vis{display:none}
+  #maps.open .vis,body.sheet #maps.open .vis{display:grid}
+  #maps{gap:6px;z-index:11}
+}
+/* the top buttons and Layers sit back a little: softer text and outline (the glass behind them unchanged); full
+   strength on hover or focus */
+.topr .pill,#vis-tog{color:color-mix(in srgb,var(--tx) 64%,transparent);border-color:color-mix(in srgb,var(--ln2) 60%,transparent);transition:color .15s,border-color .15s}
+.topr .pill[aria-pressed=true],#vis-tog[aria-expanded=true]{color:color-mix(in srgb,var(--tx) 82%,transparent);border-color:color-mix(in srgb,var(--ui-on) 70%,transparent)}
+.topr .pill:hover,#vis-tog:hover,.topr .pill:focus-visible,#vis-tog:focus-visible{color:var(--tx);border-color:var(--ln2)}
+/* heart-rate slider above the rhythm bar: no box, just the value and a thin track; a tall hit area for touch */
+#bpm{display:flex;align-items:center;gap:0;width:min(400px,calc(100vw - 2 * min(380px,40vw) - 130px));min-width:250px;height:34px;margin-bottom:4px;padding:0 6px;font-variant-numeric:tabular-nums}
+#bpm[hidden]{display:none}
+#bpm output{min-width:30px;text-align:right;font-size:15px;font-weight:500;color:var(--tx)}
+#bpm .u{margin:0 12px 0 5px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+#bpm input{flex:1;min-width:0;height:34px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:pan-y;--f:20%}
+#bpm input:focus{outline:none}
+#bpm input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,#d81b84 var(--f),rgba(106,18,80,.15) var(--f))}
+#bpm input::-moz-range-track{height:3px;border-radius:2px;background:rgba(106,18,80,.15)}
+#bpm input::-moz-range-progress{height:3px;border-radius:2px;background:#d81b84}
+#bpm input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7.5px;border-radius:50%;border:0;background:#fff;box-shadow:0 0 0 4px rgba(216,27,132,.14),0 1px 4px rgba(106,18,80,.3);transition:transform .12s}
+#bpm input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;border:0;background:#fff;box-shadow:0 0 0 4px rgba(216,27,132,.14),0 1px 4px rgba(106,18,80,.3)}
+#bpm input:active::-webkit-slider-thumb,#bpm input:focus-visible::-webkit-slider-thumb{transform:scale(1.25)}
+@media (min-width:821px) and (max-width:1180px){#bpm{width:min(400px,calc(100vw - min(380px,40vw) - 120px))}}
+@media (max-width:820px){#bpm{width:100%;min-width:0;height:40px;margin-bottom:2px;padding:0 10px}#bpm input{height:40px}#bpm input::-webkit-slider-thumb{width:24px;height:24px;margin-top:-10.5px}#bpm input::-moz-range-thumb{width:24px;height:24px}}
+/* playback speed toggle, beside play/pause: slow motion or real time */
+#btn-spd{flex:none;width:52px;border:0;border-right:1px solid rgba(106,18,80,.14);background:none;color:var(--mu);font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
+#btn-spd:hover{background:rgba(106,18,80,.06)}#btn-spd.on{color:var(--ui);font-weight:600}
+@media (max-width:820px){#btn-spd{width:48px}}
+/* Lead Lab: paced 12-lead readout chips */
+.lab-e{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px}.lab-e:empty{display:none}
+.lab-e span{display:inline-flex;gap:5px;align-items:baseline;padding:3px 8px;border:1px solid var(--ln);border-radius:7px;background:rgba(106,18,80,.03);font-size:11.5px;font-variant-numeric:tabular-nums}
+.lab-e i{font-style:normal;color:var(--mu);font-size:10px;text-transform:uppercase;letter-spacing:.05em}
+/* Lead Lab: coronary vein colour key */
+.lab-ven{display:flex;flex-wrap:wrap;gap:3px 10px;margin:0 0 8px;font-size:10.5px;color:var(--mu)}.lab-ven:empty{display:none}
+.lab-ven span{display:inline-flex;align-items:center;gap:4px}.lab-ven i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.lab.vlab{border-left-width:3px;font-size:10.5px}
+/* logo menu: ConductionSim.org, About */
+button.brand{background:none;border:0;padding:0;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+.brand-menu{position:fixed;top:44px;left:12px;display:flex;flex-direction:column;padding:6px;min-width:170px;z-index:30}
+.brand-menu[hidden]{display:none}
+.brand-menu a{display:block;padding:9px 12px;border-radius:8px;color:var(--tx);text-decoration:none;font-size:14px}
+.brand-menu a:hover,.brand-menu a:focus-visible{background:color-mix(in srgb,var(--tx) 8%,transparent);outline:none}
+@media (max-width:820px){.brand-menu{top:46px;left:10px}.brand-menu a{padding:11px 14px;font-size:15px}}
+
+/* Lead Lab: the suggested setting, noted quietly */
+#lab-sug.sug{display:block;margin:-2px 0 8px;min-height:14px}
+#lab-sug .sugnote{display:inline;background:none;border:0;padding:0;font-size:10.5px;letter-spacing:.02em;color:#963878;opacity:.75;cursor:default}
+#lab-sug button.sugnote{min-height:0;line-height:1.3;cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,#963878 40%,transparent);text-underline-offset:2px}
+#lab-sug button.sugnote:hover{opacity:1}
+
+/* phone: the 12 button switches the small card between one lead and all twelve */
+#card-12{display:none}
+@media (max-width:820px){
+  #card-12{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;border:1px solid var(--ln);border-radius:6px;padding:3px 7px;margin-right:2px}
+  #card-12.on{color:#6a1250;border-color:currentColor}
+  #ekg-card.big #card-12{display:none}
+  #ekg-card.g12:not(.big) #lead-chips{display:none}
+  #ekg-card.g12:not(.big) .cmpw{height:174px}
+  /* all twelve: the grid takes the header's space; the 12 button sits over the bottom-right corner, no enlarge */
+  #ekg-card.g12:not(.big) .card-h{position:absolute;right:12px;bottom:12px;padding:0;min-height:0;z-index:3}
+  #ekg-card.g12:not(.big) .card-h>:not(#card-12){display:none}
+  #ekg-card.g12:not(.big) #card-12{margin:0;background:rgba(226,225,185,.96)}
+  #ekg-card.g12:not(.big){padding-top:8px}
+}
+
+#btn-play{display:flex;align-items:center;justify-content:center}#btn-play svg{width:16px;height:16px;display:block}
+
+/* sandbox: candy fields */
+.topr .pill,#vis-tog{background:#f991cc;border-color:#d81b84;color:#6a1250}.topr .pill[aria-pressed=true]{background:#d81b84;color:#fff}
+#ekg-pick .bar{background:#f991cc;border-color:#d81b84}#btn-play,#btn-spd{color:#6a1250}
+.disc,.disc a{color:#6a1250}
+
+#cv-plots .cv-flip{position:absolute;right:4px;bottom:4px;display:flex;gap:3px;z-index:1}#cv-plots .cv-flip button{width:20px;height:20px;padding:0;border:0;border-radius:5px;background:rgba(255,255,255,.45);color:var(--mu);font-size:12px;line-height:20px;cursor:pointer;opacity:.55}#cv-plots .cv-flip button:hover{opacity:1}#cv-plots .cv-flip button.on{background:rgba(216,27,132,.18);color:#6a1250;opacity:1}
