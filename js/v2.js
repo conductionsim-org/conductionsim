@@ -1214,7 +1214,7 @@ function fieldLeads(T, repol, b0, nb) {
 // to the whole-heart fit. window.__FITCFG overrides (tests only)
 const FIT_LIM = () => Object.assign({ aLo: -10, aHi: 10, rLo: -12, rHi: 12, lamA: 0, lamR: 0 }, window.__FITCFG || {});
 const rmsOf = d => { let s = 0; for (const v of d) s += v * v; return Math.sqrt(s / (d.length || 1)); };
-async function fitDetail(fit) {
+async function fitDetail(fit, onProgress) {
   const H = S.H, A = H.A, N = H.N, m = S.meas, FL = FIT_LIM(); if (!m || !m.ok) return null;
   HE.setOrientation(H, S.orient || null);
   const sim = HE.simulate(H, toEngine(fit.sc)), lag = fit.lag || 0, v0 = Math.round(sim.vmin), SW = segWeights();
@@ -1240,15 +1240,20 @@ async function fitDetail(fit) {
     return out; };
   const evalQ = () => { const T = atOf(); let a = Infinity, b = -Infinity; for (let i = 0; i < N; i++) if (A.typ[i] <= 3) { if (T[i] < a) a = T[i]; if (T[i] > b) b = T[i]; }
     return score(shiftL(fieldLeads(T, false, v0 - 10 + lag - PD, Wq + 10 + 2 * PD), Wq + 10, MQ), MQ) - 0.006 * Math.max(0, Math.abs(b - a - qw) - 8) - FL.lamA * rmsOf(dA); };
-  let n = 0;
+  let n = 0, lastShow = performance.now();
+  // the fit so far, as a detail set the display can use; offered to onProgress whenever it has improved and ~1 s has passed
+  const snap = () => { const a = new Float32Array(N), r = new Float32Array(N); field(dA, a); field(dR, r); return { key: detailKey(fit.sc), dA: a, dR: r, vmin: sim.vmin, partial: true }; };
+  let dirty = false;
+  const offer = async force => { if (!onProgress || !dirty || (!force && performance.now() - lastShow < 1000)) return; dirty = false; await onProgress(snap()); lastShow = performance.now(); };
   const search = async (d, f, steps, lo, hi, label) => {
     let cur = f();
     // up to two sweeps over every region per step size, keeping each move that helps
     for (const st of steps) for (let pass = 0; pass < 2; pass++) { let moved = false;
       for (let k = 0; k < d.length; k++) for (const sg of [1, -1]) { const old = d[k], nv = Math.max(lo, Math.min(hi, old + sg * st)); if (nv === old) continue;
-        d[k] = nv; const v = f(); if (v > cur + 1e-4) { cur = v; moved = true; break; } d[k] = old;
-        if (++n % 8 === 0) { setStatus(`Fitting the model to your EKG: ${label}…`); await yieldUI(); } }
+        d[k] = nv; const v = f(); if (v > cur + 1e-4) { cur = v; moved = true; dirty = true; await offer(); break; } d[k] = old;
+        if (++n % 8 === 0) { setStatus(`Refining the fit to your EKG: ${label}…`); await yieldUI(); } }
       if (!moved) break; }
+    await offer(true);
     return cur;
   };
   const pure = (Lm, Mm) => { let s = 0; for (const l of leads) s += corr(Lm[l], Mm[l]); return s / leads.length; };
@@ -1378,8 +1383,12 @@ async function analyseImage(opts) {
   o.speed = parseFloat($('#sel-speed').value) || 25; 
   if (S.rowOverride) o.rows = S.rowOverride;
   let D, m;
+  // results are shown as soon as each stage has one, and replaced as better ones arrive; a newer upload stops this one
+  const tok = (S.anaTok = (S.anaTok || 0) + 1), live = () => S.anaTok === tok && S.img === c;
   try { D = DG.digitize(im, o); } catch (err) { setStatus('Digitisation failed: ' + err.message, true); return; }
   m = DG.measure(D);
+  let shown = false;
+  if (m.ok) { const sc0 = adoptReading(D, m).scenario; showFit(sc0, true); shown = true; setStatus('First look shown — fitting the model to your EKG…'); await yieldUI(); if (!live()) return; }
   // second reading with the learned trace finder (TraceNet); it wins when the two readings disagree on the beat count
   // (for speed it runs only when the first reading looks doubtful: no usable traces, few beats, or beats that disagree)
   const doubt = !m.ok || m.nBeats < 4 || (m.quality != null && m.quality < 0.7);
@@ -1389,24 +1398,15 @@ async function analyseImage(opts) {
     try {
       const D2 = DG.digitize(im, Object.assign({}, o, { traceMask: netMaskCached }));
       if (D2.traceSource === 'net') { const m2 = DG.measure(D2);
-        if (m2.ok && (!m.ok || Math.abs(m2.nBeats - m.nBeats) > 1)) { D = D2; m = m2; } }
+        if (m2.ok && (!m.ok || Math.abs(m2.nBeats - m.nBeats) > 1)) { D = D2; m = m2; shown = false; } }
     } catch (e) { console.warn('TraceNet reading failed', e); }
+    if (!live()) return;
   }
-  S.dig = D; S.pList = null;
-  $('#sel-layout').dataset.auto = D.layout;
-  if (!m.ok) { setStatus('Could not find usable lead traces — adjust layout / rows (drag the blue row lines) and re-analyse.', true); drawOverlay(); return; }
-  S.meas = m;
-  // recording duration from the widest row
-  const rowsSec = (D.debug.totalSec || 10);
-  S.rec = { duration: Math.max(2.5, Math.min(30, rowsSec)), D };
-  const out = IP.interpret(m);
-  S.interp = out;
-  const sc = out.scenario;
-  S.vtCands = [];
-  buildTimeline.call(null);
-  S.orient = null; S.fitLag = 0; S.fitCV = undefined; S.atrialFit = null; S.detail = null; S.leadGain = null; S.colShift = null;
-  if (sc.rhythm === 'vt') runScenario(Object.assign({}, sc, { rhythm: 'vt', focus: [firstInSegments(sc.vt.segments)] }), { keepTimeline: true });
+  if (!m.ok) { S.dig = D; S.pList = null; $('#sel-layout').dataset.auto = D.layout; setStatus('Could not find usable lead traces — adjust layout / rows (drag the blue row lines) and re-analyse.', true); drawOverlay(); return; }
+  const out = shown ? S.interp : adoptReading(D, m), sc = out.scenario;
+  if (!shown) { showFit(sc, true); setStatus('First look shown — fitting the model to your EKG…'); await yieldUI(); if (!live()) return; }
   const fit = await fitModel(sc);
+  if (!live()) return;
   if (fit) {
     const A = S.H.A;
     S.orient = fit.orient; S.fitLag = fit.lag; S.fitCV = fit.sc.myoCV; S.colShift = colSep() ? fit.csh : null;
@@ -1418,17 +1418,33 @@ async function analyseImage(opts) {
       out.findings.push({ k: 'Model atrial focus', v: `${ra} atrium, ${y < ys - 25 ? 'low' : y < ys - 10 ? 'mid' : 'high'}`, d: `atrial site whose simulated P wave best matches yours (P correlation ${fa.score.toFixed(2)}; sinus node ${fa.saScore.toFixed(2)})` }); }
     out.findings.push({ k: 'Model fit to your ECG', v: `QRS correlation ${fit.s0.toFixed(2)} → ${fit.s2.toFixed(2)}`, d: `mean over the leads, after fitting ${sc.rhythm === 'vt' ? 'the exit site' : 'ventricular conduction velocity' + (fit.sc.myoCV ? ` (${fit.sc.myoCV} m/s)` : '')} and the heart's orientation in the chest (${orientText(fit.orient)}; the 3D view keeps the standard orientation); recorded beat shifted ${fit.lag} ms against the model` });
     S.detail = null; S.leadGain = null;
-    { const D = await fitDetail(fit);
+    showFit(fit.sc); setStatus('Model fitted — refining region by region…');   // the conduction-pattern fit, while the regions are tuned
+    { const D = await fitDetail(fit, async P => { if (!live()) return; S.detail = P; showFit(fit.sc); await yieldUI(); });
+      if (!live()) return;
       if (D) { S.detail = D;
         out.findings.push({ k: 'Regional fit', v: `QRS ${D.q0.toFixed(2)} → ${D.q1.toFixed(2)}` + (D.t1 != null ? ` · ST-T ${D.t0.toFixed(2)} → ${D.t1.toFixed(2)}` : ''), d: 'activation and recovery times adjusted by region (17 LV segments, 4 RV regions), within ±10–12 ms, to follow your median beat' }); } }
-    runScenario(fit.sc, { keepTimeline: true }); fitLeadGains(); drawCompare(); if (S.cv.open) cvBuild();
-  } else { setMarkers([]); runScenario(sc, { keepTimeline: true }); }
-  buildTimeline(); S.t = S.timeline.onsets[0] ? Math.max(0, S.timeline.onsets[0] - 0.25) : 0;
-  if (!S.sampleName) $('#sel-demo').value = '';
+    showFit(fit.sc);
+  } else { setMarkers([]); showFit(sc); }
   setStatus((sc.lowQuality ? 'Low tracing quality — enlarge the EKG card to check the tracing. ' : '') + `${D.layout}, ${m.nBeats} beats, fitted`);
-  drawOverlay(); updatePSum();
-  setPick(S.sampleName || 'Uploaded EKG');   // no diagnosis shown for an upload
-  if (!$('#ekg-card').classList.contains('big')) $('#src').hidden = true;
+  updatePSum();
+}
+// take a reading (digitised traces + measurements) as the current EKG: interpretation, recording length, fresh fit state
+function adoptReading(D, m) {
+  S.dig = D; S.pList = null; $('#sel-layout').dataset.auto = D.layout;
+  S.meas = m; S.rec = { duration: Math.max(2.5, Math.min(30, D.debug.totalSec || 10)), D };
+  const out = IP.interpret(m); S.interp = out; S.vtCands = [];
+  S.orient = null; S.fitLag = 0; S.fitCV = undefined; S.atrialFit = null; S.detail = null; S.leadGain = null; S.colShift = null;
+  return out;
+}
+// show a scenario on the current EKG without disturbing playback; first: also lay out the recording's timeline and
+// start playback at its first beat
+function showFit(sc, first) {
+  if (sc.rhythm === 'vt' && !sc.focus && sc.vt) sc = Object.assign({}, sc, { focus: [firstInSegments(sc.vt.segments)] });
+  const t = S.t; runScenario(sc, { keepTimeline: true }); fitLeadGains(); buildTimeline(); drawCompare(); if (S.cv.open) cvBuild();
+  if (first) { S.t = S.timeline.onsets[0] ? Math.max(0, S.timeline.onsets[0] - 0.25) : 0; if (!S.sampleName) $('#sel-demo').value = '';
+    drawOverlay(); setPick(S.sampleName || 'Uploaded EKG');   // no diagnosis shown for an upload
+    if (!$('#ekg-card').classList.contains('big')) $('#src').hidden = true; }
+  else S.t = t;
 }
 // low right atrium near the coronary sinus ostium: the lowest right-atrial node 12-30 mm from the AV node
 function lowRAFocus() {
