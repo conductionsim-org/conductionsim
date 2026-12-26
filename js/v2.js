@@ -2553,7 +2553,7 @@ function cvPairFrame() {
   G.pf = { O: cvWCT(), s: 58 / D.mx, dir: {} };
   for (const it of D.items) if (it.pair) for (const l of it.pair) G.pf.dir[l] = cvLeadDir(l);
 }
-// time axis of the curves in the heart (Unrolled): from Wilson's central terminal to the apex. Each window (P, QRS, ST-T)
+// time axis of the curves in the heart (Nonplanar): from Wilson's central terminal to the apex. Each window (P, QRS, ST-T)
 // runs its full length, so the QRS ends at the apex and the ST-T starts again at the terminal (each has its own time scale).
 // The P wave runs on the same line before the terminal, on the ST-T's (slower) time scale, and ends at the terminal: it
 // starts back along the line beyond WCT, about a third of the axis length toward the base (short of the SA node)
@@ -2578,7 +2578,7 @@ function cvCage() {
   if (!D || !D.items || !D.items.length || !G.rib || !G.pf) return;
   const it = D.items[0], f = G.pf, C0 = f.O, Lc = 62;
   const shared = D.items.every(x => x.pair && x.pair[0] === it.pair?.[0]);
-  // the time axis when unrolled: a faint line from the central terminal to the apex and a faint "t" (15 %)
+  // the time axis when nonplanar: a faint line from the central terminal to the apex and a faint "t" (15 %)
   let addT = () => { const O = f.O, ap = cvApex(), tu = norm(sub(ap, O)), TA = { p: [], n: [], c: [], k: [] };
     const q0 = S.cv.win.P ? Math.min(0, ...D.tau) : 0, st = [0, 1, 2].map(c => O[c] + (ap[c] - O[c]) * q0);   // back to the P onset
     tubeTris([st, ap], [-1, -1], 0.3, LT ? [0.027, 0.212, 0.259] : [1, 1, 1], TA, 6, 0.15); ribUpload(G.rib.time, TA);
@@ -2640,7 +2640,7 @@ function cvHeartGeom() {
         run = []; rk = []; };
       pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; }
         const c = sg === 'T' ? CV_J.rgb : col0;
-        if (S.cv.stretch) { if (i && D.seg[i - 1] !== sg) flush(); }   // unrolled: a new window starts again at the terminal
+        if (S.cv.stretch) { if (i && D.seg[i - 1] !== sg) flush(); }   // nonplanar: a new window starts again at the terminal
         else if (c !== col && run.length) { const lp = run[run.length - 1], lk = rk[rk.length - 1]; flush(); run = [lp]; rk = [lk]; }   // J point: new colour, same line
         col = c; run.push(cvWt(p, it, i)); rk.push(i); }); flush(); }
   }
