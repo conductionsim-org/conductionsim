@@ -575,6 +575,10 @@
     }
     let rowsInfo = findRows(M, pxPerMm);
     let pulses = findPulses(M, pxPerMm, fr.x0, fr.x1);
+    // a faint grid can give the wrong spacing. A 12-lead printout is 10 s wide (250 mm at 25 mm/s) and its calibration pulse
+    // 10 mm tall, so when the grid's scale puts the strip far from 250 mm and the pulses agree with 250 mm, the pulses win
+    if (calNote === 'grid' && pulses.length >= 3) { const pl = medianOf(pulses.map(p => p.len)) / 10, mmG = span / pxPerMm;
+      if (Math.abs(mmG - 250) > 18 && pl > 2.5 && Math.abs(pl * 250 / span - 1) < 0.08) { pxPerMm = pl; calNote = 'pulse (grid disagreed)'; rowsInfo = findRows(M, pxPerMm); pulses = findPulses(M, pxPerMm, fr.x0, fr.x1); } }
     // no usable grid period: a standard 1-mV calibration pulse is 10 mm tall
     if (calNote === 'trace-span' && pulses.length >= 3) { const pl = medianOf(pulses.map(p => p.len)) / 10; if (pl > 2.5 && Math.abs(pl * 250 / span - 1) < 0.35) { pxPerMm = pl; calNote = 'pulse'; rowsInfo = findRows(M, pxPerMm); pulses = findPulses(M, pxPerMm, fr.x0, fr.x1); } }
     const ticks = findTicks(M, pxPerMm, fr.x0, fr.x1);
@@ -992,7 +996,7 @@
       for (const b of cand) if (b.e > 0.35 * (cand[0] ? cand[0].e : 0) && kept.every(k => Math.abs(k - b.t) > 0.6 * rrR)) kept.push(b.t);
       const lt = kept.sort((a, b) => a - b); G.local = lt;   // lead-change bars sit at the column edges
       if (lt.length < 1) continue;
-      const hit = lt.filter(t => rt.some(r => Math.abs(r - t) < 0.06)).length;
+      const hit = lt.filter(t => rt.some(r => Math.abs(r - t) < 0.11)).length;   // 0.11 s: a wide QRS peaks at different moments in different leads
       if (hit / lt.length < 0.6) bad.push(G);
     }
     // one mismatching column can be a mis-detection; two or more mean the columns are separate snippets
@@ -1043,16 +1047,11 @@
     for (const nm of names) { const m = med[nm].sig; for (let j = 1; j < n - 1; j++) sv[j] += Math.abs(m[j + 1] - m[j - 1]); }
     let svmax = 0, imax = pre; for (let j = Math.max(1, pre - Math.round(0.08 * fs)); j < Math.min(n - 1, pre + Math.round(0.08 * fs)); j++) if (sv[j] > svmax) { svmax = sv[j]; imax = j; }
     const svs = Array.from(sv).sort((a, b) => a - b); const svBase = svs[Math.floor(svs.length * 0.1)];
-    const th = svBase + (svmax - svBase) * (rrMed < 500 ? 0.2 : 0.12), hold = Math.round(0.012 * fs);
-    const onMin = Math.max(hold, imax - Math.round(0.12 * fs)), offMax = Math.min(n - hold, imax + Math.round(Math.min(0.2, rrMed / 1000 * 0.55) * fs));
-    let on = imax; while (on > onMin && !(sv.slice(on - hold, on).every(v => v < th))) on--; on -= Math.round(hold / 2);
-    {
-      const mag = new Float64Array(n); for (const nm of names) { const mm = med[nm].sig; for (let j = 0; j < n; j++) mag[j] += Math.abs(mm[j]); }
-      let mmax = 0; for (let j = on; j < Math.min(n, imax + Math.round(0.1 * fs)); j++) mmax = Math.max(mmax, mag[j]);
-      let on2 = imax; while (on2 > on && mag[on2] > 0.2 * mmax) on2--;
-      if (on2 - on > Math.round(0.02 * fs)) on = on2 - Math.round(0.01 * fs);
-    }
-    let off = imax; while (off < offMax && !(sv.slice(off, off + hold).every(v => v < th))) off++; off += Math.round(hold / 2);
+    // QRS onset and offset from the summed slope of all leads (validated against simulated hearts of known activation time,
+    // Dec 2026). Onset: back from the steepest point until the slope stays under 4 % of its peak (a slurred start, as in a
+    // focal VT or a delta wave, counts). Offset: the last point above 13 % before 34 ms of quiet (the ST segment), so the
+    // notches and plateaus of a bundle branch block do not end the QRS early
+    const { on, off } = qrsBounds(med, names, n, pre, fs, rrMed);
     let qrs = (off - on) / fs * 1000;
     // separate-snippet columns: the onset is the common aligned one, the width the widest column's own (QRS duration runs
     // from the earliest onset to the latest offset in any lead)
@@ -1133,6 +1132,17 @@
     };
   }
 
+  function qrsBounds(med, names, n, pre, fs, rrMed) {
+    const sv = new Float64Array(n);
+    for (const nm of names) { const m = med[nm].sig; for (let j = 2; j < n - 2; j++) sv[j] += Math.abs(m[j + 2] - m[j - 2]) / 4; }
+    let pk = pre, pv = 0; for (let j = Math.max(2, pre - Math.round(0.1 * fs)); j < Math.min(n - 2, pre + Math.round(0.1 * fs)); j++) if (sv[j] > pv) { pv = sv[j]; pk = j; }
+    const ss = Array.from(sv).sort((a, b) => a - b), base = ss[Math.floor(n * 0.1)];
+    const tOn = base + 0.04 * (pv - base), tOff = base + 0.13 * (pv - base), h = Math.round(0.012 * fs), gap = Math.round(0.034 * fs);
+    let on = pk; while (on > Math.max(h, pk - Math.round(0.16 * fs)) && !sv.slice(on - h, on).every(v => v < tOn)) on--;
+    const w1 = Math.min(n - 3, pk + Math.round(Math.min(0.26, rrMed / 1000 * 0.65) * fs)); let off = pk, q = 0;
+    for (let j = pk; j < w1; j++) { if (sv[j] > tOff) { off = j; q = 0; } else if (++q >= gap) break; }
+    return { on, off, pk };
+  }
   // median beats column by column: each column's beats come from its own (simultaneous) leads, then every column's
   // median is shifted so its QRS onset sits at the same sample (the onset where the column's summed slope rises)
   function colMedians(D, groups, pre, post, rrMed, med) {
@@ -1155,9 +1165,7 @@
       let on = pk; while (on > pk - Math.round(0.1 * fs) && sv[on - 1] > th) on--;
       const sh = target - on;
       // this column's own QRS width (its leads are simultaneous): slope back under 12 % after the peak
-      { const th2 = base + 0.12 * (pv - base), hold = Math.round(0.012 * fs); let on2 = pk; while (on2 > pk - Math.round(0.1 * fs) && !sv.slice(on2 - hold, on2).every(v => v < th2)) on2--;
-        let off2 = pk; while (off2 < Math.min(n - hold, pk + Math.round(0.2 * fs)) && !sv.slice(off2, off2 + hold).every(v => v < th2)) off2++;
-        widths.push((off2 - on2) / fs * 1000); }
+      { const qb = qrsBounds(gm, nms, n, pk, fs, rrMed); widths.push((qb.off - qb.on) / fs * 1000); }
       for (const nm of nms) { const m = gm[nm].sig, o = new Float64Array(n); for (let j = 0; j < n; j++) o[j] = m[Math.max(0, Math.min(n - 1, j - sh))];
         const bl = medianOf(o.subarray(0, Math.max(5, Math.round(0.12 * n)))); for (let j = 0; j < n; j++) o[j] -= bl; med[nm] = { sig: o, nb: gm[nm].nb }; }
     }
