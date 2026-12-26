@@ -8,7 +8,7 @@ if (MQ_LIGHT) { const re = () => { try { sessionStorage.setItem('conductionsim-k
 const HE = window.HeartEngine, DG = window.ECGDigitizer, IP = window.ECGInterpret;
 const LEADS = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'];
 const S = { H: null, sim: null, scen: null, rec: null, meas: null, interp: null, t: 0, playing: true, speed: 0.1, mode: 'wave',
-  showCS: true, showPurk: true, transp: true, labels: false, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null,
+  showHeart: true, showCS: true, showPurk: true, transp: true, labels: false, clip: false, clipOff: 0, timeline: null, vtCands: [], pr0: 160, qt0: 380, img: null, dig: null,
   refSim: null, cond: null,
   lab: { open: false, vein: 'lat', pole: 'M2', rv: 'lsep', mode: 'off', ra: false, av: 120, vv: 0, lat: 0, geo: null, sug: null, sugKey: '' } };
 window.__S = S; window.__G = () => G; window.__L = () => ({ labGeo, venousRoute, lowRAFocus, VEINS, POLES, pacedEcg });
@@ -448,7 +448,8 @@ function draw() {
     for (const f of K.faces) { const d = dot(K.E[f.k], rel); if (f.sg === (d > 0 ? -1 : 1)) gl.drawArrays(gl.LINES, f.start, f.count); }
     gl.depthMask(true); gl.disable(gl.BLEND);
   }
-  // heart surface
+  // heart surface (Layers: Heart)
+  if (S.showHeart) {
   gl.useProgram(progMesh);
   gl.uniformMatrix4fv(gl.getUniformLocation(progMesh, 'mvp'), false, C.MVP);
   gl.uniformMatrix4fv(gl.getUniformLocation(progMesh, 'mv'), false, C.V);
@@ -469,6 +470,7 @@ function draw() {
   } else { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, G.mesh.i); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.drawElements(gl.TRIANGLES, G.mesh.n_i, gl.UNSIGNED_SHORT, 0); }
   gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
   { const l = gl.getAttribLocation(progMesh, 'g'); if (l >= 0) gl.disableVertexAttribArray(l); }
+  }
   if (S.showCS || S.showPurk) {   // conduction system over the translucent wall; the main system (bundles, atrial
     // pathways) and the Purkinje fibres each follow their own box (Purkinje points are stored last, from csMainN on)
     gl.useProgram(progPts);
@@ -1813,7 +1815,7 @@ function bindUI() {
   $('#pick-btn').onclick = e => { e.stopPropagation(); togglePop('#pick-menu', '#pick-btn'); };
   // maps
   document.querySelectorAll('#maps-seg button').forEach(b => b.onclick = () => setMode(b.dataset.m));
-  $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
+  $('#t-heart').onchange = e => { S.showHeart = e.target.checked; }; $('#t-cs').onchange = e => { S.showCS = e.target.checked; }; $('#t-purk').onchange = e => { S.showPurk = e.target.checked; };
   $('#t-lab').onchange = e => { S.labels = e.target.checked; };
   // every display box starts from the page's own state (browsers can restore a box's old tick on reload)
   $('#t-cs').checked = !!S.showCS; $('#t-purk').checked = !!S.showPurk; $('#t-tor').checked = !!S.showTorso; $('#t-elec').checked = !!S.showElec;
@@ -2551,7 +2553,7 @@ function cvPairFrame() {
   G.pf = { O: cvWCT(), s: 58 / D.mx, dir: {} };
   for (const it of D.items) if (it.pair) for (const l of it.pair) G.pf.dir[l] = cvLeadDir(l);
 }
-// time axis of the curves in the heart (Stretched): from Wilson's central terminal to the apex. Each window (P, QRS, ST-T)
+// time axis of the curves in the heart (Unrolled): from Wilson's central terminal to the apex. Each window (P, QRS, ST-T)
 // runs its full length, so the QRS ends at the apex and the ST-T starts again at the terminal (each has its own time scale).
 // The P wave runs on the same line before the terminal, on the ST-T's (slower) time scale, and ends at the terminal: it
 // starts back along the line beyond WCT, about a third of the axis length toward the base (short of the SA node)
@@ -2576,7 +2578,7 @@ function cvCage() {
   if (!D || !D.items || !D.items.length || !G.rib || !G.pf) return;
   const it = D.items[0], f = G.pf, C0 = f.O, Lc = 62;
   const shared = D.items.every(x => x.pair && x.pair[0] === it.pair?.[0]);
-  // the time axis when stretched: a faint line from the central terminal to the apex and a faint "t" (15 %)
+  // the time axis when unrolled: a faint line from the central terminal to the apex and a faint "t" (15 %)
   let addT = () => { const O = f.O, ap = cvApex(), tu = norm(sub(ap, O)), TA = { p: [], n: [], c: [], k: [] };
     const q0 = S.cv.win.P ? Math.min(0, ...D.tau) : 0, st = [0, 1, 2].map(c => O[c] + (ap[c] - O[c]) * q0);   // back to the P onset
     tubeTris([st, ap], [-1, -1], 0.3, LT ? [0.027, 0.212, 0.259] : [1, 1, 1], TA, 6, 0.15); ribUpload(G.rib.time, TA);
@@ -2638,7 +2640,7 @@ function cvHeartGeom() {
         run = []; rk = []; };
       pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; }
         const c = sg === 'T' ? CV_J.rgb : col0;
-        if (S.cv.stretch) { if (i && D.seg[i - 1] !== sg) flush(); }   // stretched: a new window starts again at the terminal
+        if (S.cv.stretch) { if (i && D.seg[i - 1] !== sg) flush(); }   // unrolled: a new window starts again at the terminal
         else if (c !== col && run.length) { const lp = run[run.length - 1], lk = rk[rk.length - 1]; flush(); run = [lp]; rk = [lk]; }   // J point: new colour, same line
         col = c; run.push(cvWt(p, it, i)); rk.push(i); }); flush(); }
   }
@@ -2664,7 +2666,11 @@ function cvHeartFrame() {
   ribUpload(G.rib.arrow, A); G.rib.cur = i < 0 ? 1e9 : i;
 }
 function bindCurves() {
-  $('#cv-sel').innerHTML = `<button data-s="frank" class="fr">Frank's</button><button data-s="g:aVF" class="gp">aVF group</button><button data-s="g:V2" class="gp">V2 group</button><span class="br"></span>` + CV_PAIRS.map(p => p ? `<button data-s="${p[0]}|${p[1]}"${S.cv.sel.includes(p[0] + '|' + p[1]) ? ' class="on"' : ''}>${p[0]}×${p[1]}</button>` : '<span class="br"></span>').join('');
+  // three columns: Frank's over the single pairs, then each group button over its own members
+  const cvB = p => `<button data-s="${p[0]}|${p[1]}"${S.cv.sel.includes(p[0] + '|' + p[1]) ? ' class="on"' : ''}>${p[0]}×${p[1]}</button>`;
+  const cvCols = [[]]; CV_PAIRS.forEach(p => p ? cvCols[cvCols.length - 1].push(p) : cvCols.push([]));
+  const cvHead = [`<button data-s="frank" class="fr">Frank's</button>`, `<button data-s="g:aVF" class="gp">aVF group</button>`, `<button data-s="g:V2" class="gp">V2 group</button>`];
+  $('#cv-sel').innerHTML = cvCols.map((c, k) => `<div class="cvcol">${cvHead[k]}${c.map(cvB).join('')}</div>`).join('');
   // every button toggles on its own, so any mix (or none) can be shown together
   $('#cv-sel').onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.s, cur = S.cv.sel;
     S.cv.sel = cur.includes(v) ? cur.filter(x => x !== v) : cur.concat(v);
