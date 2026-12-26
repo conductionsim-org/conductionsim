@@ -2351,7 +2351,8 @@ function cvGeom() {
   const D = S.cv.data; if (!D) return;
   // an uploaded or sample EKG shows its own (recorded) curves; a modeled rhythm, which has no recording, shows the model's
   D.items = cvItems().map(it => Object.assign(it, { pm: D.rec ? null : cvPoints(D.mod, it), pr: D.rec ? cvPoints(D.rec, it) : null }));
-  let mx = 0.2; for (const it of D.items) for (const P of [it.pm, it.pr]) if (P) P.forEach((p, i) => { if (D.seg[i] && S.cv.win[D.seg[i]]) mx = Math.max(mx, Math.hypot(p[0], p[1], p[2])); });
+  // one scale for the whole beat, set by the QRS and ST-T whichever windows are shown, so the P loop keeps its true size
+  let mx = 0.2; for (const it of D.items) for (const P of [it.pm, it.pr]) if (P) P.forEach((p, i) => { if (D.seg[i] === 'QRS' || D.seg[i] === 'T') mx = Math.max(mx, Math.hypot(p[0], p[1], p[2])); });
   D.mx = mx; cvTau(D); cvHeartGeom(); cvDraw(); drawCompare();
 }
 function cvIndex() { const D = S.cv.data; if (!D || !isFinite(S.tv)) return -1; const k = S.tv - D.v0 - D.lag, i = Math.round((k - D.ks[0]) / 2); return i >= 0 && i < D.ks.length ? i : -1; }
@@ -2456,8 +2457,12 @@ function cvPairFrame() {
   for (const it of D.items) if (it.pair) for (const l of it.pair) G.pf.dir[l] = cvLeadDir(l);
 }
 // time axis of the curves in the heart (Stretched): from Wilson's central terminal to the apex. Each window (P, QRS, ST-T)
-// runs its full length, so the QRS ends at the apex and the ST-T starts again at the terminal (each has its own time scale)
-function cvTau(D) { const f = {}, l = {}; D.seg.forEach((g, i) => { if (g) { if (f[g] == null) f[g] = i; l[g] = i; } }); D.tau = D.seg.map((g, i) => g ? (i - f[g]) / Math.max(1, l[g] - f[g]) : 0); }
+// runs its full length, so the QRS ends at the apex and the ST-T starts again at the terminal (each has its own time scale).
+// The P wave runs on the same line before the terminal, on the QRS's time scale, and ends at the terminal: it starts back
+// along the line beyond WCT, toward the base (short of the SA node, which is off the line)
+function cvTau(D) { const f = {}, l = {}; D.seg.forEach((g, i) => { if (g) { if (f[g] == null) f[g] = i; l[g] = i; } });
+  const qn = f.QRS != null ? Math.max(1, l.QRS - f.QRS) : 1;
+  D.tau = D.seg.map((g, i) => !g ? 0 : g === 'P' ? -(l.P - i) / qn : (i - f[g]) / Math.max(1, l[g] - f[g])); }
 function cvApex() { return S.H.A.apex.map(v => v * HE.K); }
 function cvAxisAt(i) { const O = G.pf ? G.pf.O : S.H.Cv, P = cvApex(), q = S.cv.stretch ? (S.cv.data.tau[i] || 0) : 0; return [0, 1, 2].map(c => O[c] + (P[c] - O[c]) * q); }
 function cvWt(p, it, i) { const w = cvW(p, it), O = G.pf ? G.pf.O : S.H.Cv, a = cvAxisAt(i); return [0, 1, 2].map(c => w[c] + a[c] - O[c]); }
@@ -2478,9 +2483,10 @@ function cvCage() {
   const shared = D.items.every(x => x.pair && x.pair[0] === it.pair?.[0]);
   // the time axis when stretched: a faint line from the central terminal to the apex and a faint "t" (15 %)
   let addT = () => { const O = f.O, ap = cvApex(), tu = norm(sub(ap, O)), TA = { p: [], n: [], c: [], k: [] };
-    tubeTris([O, ap], [-1, -1], 0.3, LT ? [0.004, 0.365, 0.404] : [1, 1, 1], TA, 6, 0.15); ribUpload(G.rib.time, TA);
+    const q0 = S.cv.win.P ? Math.min(0, ...D.tau) : 0, st = [0, 1, 2].map(c => O[c] + (ap[c] - O[c]) * q0);   // back to the P onset
+    tubeTris([st, ap], [-1, -1], 0.3, LT ? [0.004, 0.365, 0.404] : [1, 1, 1], TA, 6, 0.15); ribUpload(G.rib.time, TA);
     const d = document.createElement('div'); d.className = 'lab axlab'; d.textContent = 't'; d.style.cssText = `color:${LT ? '#015d67' : '#fff'};opacity:.15;font-size:15px;font-style:italic;text-shadow:none`; lab.appendChild(d);
-    G.axLab.push([[0, 1, 2].map(c => O[c] - tu[c] * 5), 't', null]); G.axEls.push(d); };
+    G.axLab.push([[0, 1, 2].map(c => st[c] - tu[c] * 5), 't', null]); G.axEls.push(d); };
   if (!S.cv.stretch) addT = () => {};
   if (D.items.length > 1 && !shared) { addT(); return; }   // several curves: a cube only when they share lead A
   let E, axes;   // axes: [direction, label] for the lead axes drawn as faint rods
