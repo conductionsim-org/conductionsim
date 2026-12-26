@@ -2469,7 +2469,7 @@ function cvTime(D, cur, dpr) {
   if (cn.width !== Math.round(W * dpr)) { cn.width = Math.round(W * dpr); cn.height = Math.round(H * dpr); }
   const x = cn.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
   const k0 = D.ks[0], k1 = D.ks[D.ks.length - 1], pad = 8, X = k => pad + (k - k0) / (k1 - k0) * (W - pad - 24), yb = 15;
-  const col = { P: (LT ? '131,148,150' : '147,161,161'), QRS: (LT ? '42,161,152' : '42,161,152'), T: (LT ? '7,54,66' : '133,153,0') };
+  const col = { P: CV_P.c, QRS: '42,161,152', T: CV_J.c };   // the same colours as the P, QRS and ST-T parts of the loops
   for (const w of ['P', 'QRS', 'T']) { let a = null, b = null; D.seg.forEach((g, i) => { if (g === w) { if (a == null) a = D.ks[i]; b = D.ks[i]; } }); if (a == null) continue;
     const on = S.cv.win[w]; x.fillStyle = `rgba(${col[w]},${on ? .28 : .08})`; x.fillRect(X(a), yb - 9, X(b) - X(a), 9);
     x.fillStyle = on ? `rgb(${col[w]})` : (LT ? 'rgba(7,54,66,.3)' : 'rgba(255,255,255,.3)'); x.font = '600 9px system-ui,sans-serif'; x.textAlign = 'center'; x.fillText(w, (X(a) + X(b)) / 2, yb - 11.5 < 8 ? yb - 2 : yb - 11); }
@@ -2498,13 +2498,13 @@ function cvDraw() {
     // from the J point on (ST segment and T wave) the curve turns amber
     const line = (P, col, colJ, lw) => { x.lineWidth = lw; x.lineJoin = 'round'; let last = null, cc = null;
       P.forEach((p, i) => { const s = D.seg[i]; if (!s || !S.cv.win[s]) { if (cc) x.stroke(); last = null; cc = null; return; }
-        const [u, v] = proj(p), X = cx + u * sc, Y = cy + v * sc, c = s === 'T' ? colJ : col;
+        const [u, v] = proj(p), X = cx + u * sc, Y = cy + v * sc, c = s === 'T' ? colJ : s === 'P' ? CV_P.css : col;
         if (c !== cc) { if (cc) x.stroke(); x.strokeStyle = c; x.beginPath(); last ? x.moveTo(last[0], last[1]) : x.moveTo(X, Y); cc = c; }
         x.lineTo(X, Y); last = [X, Y]; }); if (cc) x.stroke(); };
     if (it.pr) line(it.pr, (LT ? 'rgba(42,161,152,.85)' : 'rgba(38,139,210,.9)'), CV_J.css, 2.2);
-    if (it.pm) line(it.pm, (LT ? '#073642' : '#2aa198'), CV_J.cssM, 1.3);
+    if (it.pm) line(it.pm, '#2aa198', CV_J.cssM, 1.3);
     // time marks every 10 ms along the model loop (the beat runs from one mark to the next)
-    const dotC = it.pr ? (LT ? 'rgba(37,120,114,.9)' : 'rgba(133,153,0,.9)') : (LT ? 'rgba(7,54,66,.85)' : 'rgba(42,161,152,.85)'); (it.pr || it.pm).forEach((p, i) => { const s = D.seg[i]; if (!s || !S.cv.win[s] || D.ks[i] % 10) return; x.fillStyle = s === 'T' ? CV_J.css : dotC; const [u, v] = proj(p); x.beginPath(); x.arc(cx + u * sc, cy + v * sc, D.ks[i] % 50 ? 1 : 1.8, 0, 7); x.fill(); });
+    const dotC = it.pr ? (LT ? 'rgba(37,120,114,.9)' : 'rgba(133,153,0,.9)') : 'rgba(42,161,152,.85)'; (it.pr || it.pm).forEach((p, i) => { const s = D.seg[i]; if (!s || !S.cv.win[s] || D.ks[i] % 10) return; x.fillStyle = s === 'T' ? CV_J.css : s === 'P' ? CV_P.css : dotC; const [u, v] = proj(p); x.beginPath(); x.arc(cx + u * sc, cy + v * sc, D.ks[i] % 50 ? 1 : 1.8, 0, 7); x.fill(); });
     if (cur >= 0 && D.seg[cur] && S.cv.win[D.seg[cur]]) for (const [P, col] of [[it.pr, (LT ? '#2aa198' : '#859900')], [it.pm, (LT ? '#073642' : '#fdf6e3')]]) { if (!P) continue; const [u, v] = proj(P[cur]);
       x.strokeStyle = col; x.lineWidth = 1; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + u * sc, cy + v * sc); x.stroke(); x.fillStyle = col; x.beginPath(); x.arc(cx + u * sc, cy + v * sc, 2.6, 0, 7); x.fill(); }
   });
@@ -2516,7 +2516,9 @@ function cvToWorld(p) { const C = S.H.Cv, s = 58 / S.cv.data.mx; return [C[0] + 
 const CV_COL = LT ? { a: [0.396, 0.482, 0.514], b: [0.396, 0.482, 0.514], t: [0.027, 0.212, 0.259], aCss: 'rgba(101,123,131,.17)', bCss: 'rgba(101,123,131,.17)', aTx: '#657b83', bTx: '#657b83', grid: [0.027, 0.212, 0.259, 0.16] }
   : { a: [0.522, 0.6, 0], b: [0.522, 0.6, 0], t: [0.99, 0.965, 0.89], aCss: 'rgba(133,153,0,.14)', bCss: 'rgba(133,153,0,.14)', aTx: '#859900', bTx: '#859900', grid: [0.576, 0.631, 0.631, 0.2] };   // one highlight colour (green / base00) for the selected leads, unused by the loops
 // ST-T (J point onward) on the curves: amber, apart from the teal of the QRS
-const CV_J = LT ? { rgb: [0.8, 0.5, 0.1], css: 'rgba(204,128,26,.9)', cssM: '#a8650f' } : { rgb: [0.95, 0.66, 0.28], css: 'rgba(242,168,72,.9)', cssM: '#f6c27a' };
+const CV_J = LT ? { rgb: [0.8, 0.5, 0.1], css: 'rgba(204,128,26,.9)', cssM: '#a8650f', c: '204,128,26' } : { rgb: [0.95, 0.66, 0.28], css: 'rgba(242,168,72,.9)', cssM: '#f6c27a', c: '242,168,72' };
+// P wave on the curves: Solarized grey (base0 / base1), the colour of P on the time axis
+const CV_P = LT ? { rgb: [0.514, 0.58, 0.588], css: 'rgba(131,148,150,.95)', c: '131,148,150' } : { rgb: [0.576, 0.631, 0.631], css: 'rgba(147,161,161,.9)', c: '147,161,161' };
 // which leads the selected curves are built from: lead -> 'a' | 'b' (a single pair) or 'ab' (several); Frank's uses none
 function cvHiLeads() {
   const D = S.cv.data; if (!S.cv.open || !D || !D.items) return {};
@@ -2639,7 +2641,7 @@ function cvHeartGeom() {
           for (const w of tri) { F.p.push(...w); F.n.push(...nn); F.c.push(...col); F.k.push(rk[q + 1], fa); } } }
         run = []; rk = []; };
       pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; }
-        const c = sg === 'T' ? CV_J.rgb : col0;
+        const c = sg === 'T' ? CV_J.rgb : sg === 'P' ? CV_P.rgb : col0;
         if (S.cv.stretch) { if (i && D.seg[i - 1] !== sg) flush(); }   // nonplanar: a new window starts again at the terminal
         else if (c !== col && run.length) { const lp = run[run.length - 1], lk = rk[rk.length - 1]; flush(); run = [lp]; rk = [lk]; }   // J point: new colour, same line
         col = c; run.push(cvWt(p, it, i)); rk.push(i); }); flush(); }
