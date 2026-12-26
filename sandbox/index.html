@@ -9,9 +9,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser.">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-
-<link rel="stylesheet" href="css/v2.css?v=sb20261226a">
-<link rel="stylesheet" href="css/v2-light.css?v=sb20261226a" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="css/v2.css?v=sb20261226e">
+<link rel="stylesheet" href="css/v2-light.css?v=sb20261226e" media="(prefers-color-scheme: light)">
 </head>
 <body>
 <div id="loading"><div class="pulse"></div></div>
@@ -56,6 +55,7 @@
   <!-- shown with every module -->
   <button id="vis-tog" class="pill" aria-expanded="false">Layers</button>
   <div class="vis">
+    <label><input id="t-heart" type="checkbox" autocomplete="off" checked> Heart</label>
     <label><input id="t-cs" type="checkbox" autocomplete="off" checked> Conduction system</label>
     <label><input id="t-purk" type="checkbox" autocomplete="off" checked> Purkinje fibers</label>
     <label><input id="t-tor" type="checkbox" autocomplete="off"> Torso</label>
@@ -87,7 +87,7 @@
 <section id="curves" class="side" hidden aria-label="VCG (orthogonal curves)">
   <div class="lab-h"><b>VCG</b><button id="cv-x" class="ic" aria-label="Close">✕</button></div>
   <div class="chips" id="cv-sel"></div>
-  <div class="cvrow"><div class="seg sm" id="cv-win"><button data-w="P">P</button><button data-w="QRS" class="on">QRS</button><button data-w="T" class="on">T</button></div><div class="seg sm"><button id="cv-str" aria-pressed="false" title="Stretch the curves along time, from the central terminal to the apex">Stretched</button></div><button id="cv-none" class="desel">Deselect All</button></div>
+  <div class="cvrow"><div class="seg sm" id="cv-win"><button data-w="P">P</button><button data-w="QRS" class="on">QRS</button><button data-w="T" class="on">T</button></div><div class="seg sm"><button id="cv-str" aria-pressed="false" title="Spread the curves out of their plane along time, from the central terminal to the apex">Nonplanar</button></div><button id="cv-none" class="desel">Deselect All</button></div>
   <canvas id="cv-time" aria-label="Time axis, milliseconds from QRS onset"></canvas>
   <div id="cv-plots"></div>
 </section>
@@ -100,8 +100,9 @@
     <div class="fld"><span>Vein</span><div class="seg sm" id="lab-vein"></div></div>
     <div class="fld"><span>Pole</span><div class="seg sm" id="lab-pole"></div></div>
     <div class="fld"><span>RV lead</span><div class="seg sm" id="lab-rv"></div></div>
+    <div class="fld"><span>RA lead</span><div class="seg sm" id="lab-ra"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
     <div class="fld"><span>Pacing</span><div class="seg sm" id="lab-mode"><button data-v="off">Off</button><button data-v="rv">RV</button><button data-v="lv">LV</button><button data-v="biv">BiV</button></div></div>
-    <div class="fld" id="lab-av-row" hidden><span>AV</span><input id="lab-av" type="range" min="60" max="220" step="10" value="120"><output id="lab-av-v">120 ms</output></div>
+    <div class="fld" id="lab-av-row" hidden><span>AV delay</span><input id="lab-av" type="range" min="60" max="220" step="10" value="120"><output id="lab-av-v">120 ms</output></div>
     <div class="fld"><span>VV</span><input id="lab-vv" type="range" min="-40" max="40" step="10" value="0"><output id="lab-vv-v">0 ms</output></div>
     <div class="fld"><span>LV latency</span><div class="seg sm" id="lab-lat"><button data-v="0">0</button><button data-v="20">20</button><button data-v="40">40</button><button data-v="60">60 ms</button></div></div>
   </div>
@@ -131,13 +132,13 @@
     <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
   </div>
 </div>
-<script src="js/engine.js?v=sb20261226a"></script>
-<script src="js/digitizer.js?v=sb20261226a"></script>
-<script src="js/tracenet.js?v=sb20261226a"></script>
-<script src="js/interpret.js?v=sb20261226a"></script>
-<script src="js/ekgshare.js?v=sb20261226a"></script>
-<script src="js/vcgmath.js?v=sb20261226a"></script>
-<script src="../assets/torso.js?v=sb20261226a"></script>
-<script src="js/v2.js?v=sb20261226b"></script>
+<script src="js/engine.js?v=sb20261226e"></script>
+<script src="js/digitizer.js?v=sb20261226e"></script>
+<script src="js/tracenet.js?v=sb20261226e"></script>
+<script src="js/interpret.js?v=sb20261226e"></script>
+<script src="js/ekgshare.js?v=sb20261226e"></script>
+<script src="js/vcgmath.js?v=sb20261226e"></script>
+<script src="../assets/torso.js?v=sb20261226e"></script>
+<script src="js/v2.js?v=sb20261226e"></script>
 </body>
 </html>
