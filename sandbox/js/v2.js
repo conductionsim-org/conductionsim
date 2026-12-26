@@ -2340,9 +2340,10 @@ const cvFr = a => [Math.cos(a * D2R), Math.sin(a * D2R), 0], cvPr = a => [Math.c
 const CV_U = { I: cvFr(0), II: cvFr(60), III: cvFr(120), aVR: cvFr(-150), aVL: cvFr(-30), aVF: cvFr(90), V1: cvPr(120), V2: cvPr(90), V3: cvPr(75), V4: cvPr(60), V5: cvPr(30), V6: cvPr(0) };
 const CV_PAIRS = [['I', 'II'], ['I', 'aVF'], ['II', 'aVL'], ['III', 'aVR'], ['V1', 'V5'], ['V2', 'V6'], null, ['aVF', 'V1'], ['aVF', 'V2'], ['aVF', 'V3'], ['aVF', 'V4'], ['aVF', 'V5'], ['aVF', 'V6'], null, ['V2', 'I'], ['V2', 'II'], ['V2', 'III'], ['V2', 'aVR'], ['V2', 'aVL'], ['V2', 'aVF']];
 S.cv = { open: false, sel: ['I|II'], win: { P: false, QRS: true, T: true }, inHeart: true, data: null, stretch: false };
-// each Frank plane can be mirrored left-right (x times -1) and/or up-down (y times -1), as the textbooks differ on
-// which way a plane is viewed (Bayes de Luna: horizontal plane seen from above or below, sagittal from the left or right)
-S.cv.flip = (() => { try { const f = JSON.parse(localStorage.getItem('cvFlip') || 'null'); if (f && f.F && f.H && f.S) return f; } catch (e) {} return { F: { h: 1, v: 1 }, H: { h: 1, v: 1 }, S: { h: 1, v: 1 } }; })();
+// Frank's axes can each be multiplied by -1, as the textbooks differ on their polarity and on which way a plane is viewed
+// (Bayes de Luna). The sign belongs to the axis, not to one panel: two planes share every axis, so mirroring one plane also
+// mirrors the plane that shares that axis, and the loop drawn in the heart
+S.cv.sign = (() => { try { const f = JSON.parse(localStorage.getItem('cvSign') || 'null'); if (Array.isArray(f) && f.length === 3 && f.every(v => v === 1 || v === -1)) return f; } catch (e) {} return [1, 1, 1]; })();
 // both beats sampled every 2 ms from before P to after T, baseline (PR segment) removed
 function cvBuild() {
   const sim = S.sim; if (!sim) { S.cv.data = null; return; }
@@ -2370,7 +2371,7 @@ function cvItems() {
 // 3D points of one curve for one source: x left, y inferior, z anterior (mV)
 function cvPoints(L, it) {
   if (!L) return null; const n = S.cv.data.ks.length;
-  if (!it.pair) { const X = VM.toXYZ(Object.fromEntries(Object.entries(L).map(([k, v]) => [k, Float64Array.from(v)]))); return Array.from({ length: n }, (_, i) => [X.x[i], X.y[i], X.z[i]]); }
+  if (!it.pair) { const X = VM.toXYZ(Object.fromEntries(Object.entries(L).map(([k, v]) => [k, Float64Array.from(v)]))); const g = S.cv.sign; return Array.from({ length: n }, (_, i) => [g[0] * X.x[i], g[1] * X.y[i], g[2] * X.z[i]]); }
   // a pair is kept as its two lead values [A, B, 0]: the panel plots them on square axes (Valdés), the heart lays them
   // along the leads' real directions; this works for any two leads, perpendicular or not (I x II meet at ~60°)
   const [A, B] = it.pair, a = L[A], b = L[B]; if (!a || !b) return null;
@@ -2387,12 +2388,15 @@ function cvGeom() {
 function cvIndex() { const D = S.cv.data; if (!D || !isFinite(S.tv)) return -1; const k = S.tv - D.v0 - D.lag, i = Math.round((k - D.ks[0]) / 2); return i >= 0 && i < D.ks.length ? i : -1; }
 // panels: Frank in the frontal, horizontal and sagittal planes; each lead pair in its own plane (A across, B up)
 const CV_PLANES = { F: ['Frontal', p => [p[0], p[1]]], H: ['Horizontal', p => [p[0], -p[2]]], S: ['Sagittal', p => [p[2], p[1]]] };
-function cvFlipBtns(k) { const f = S.cv.flip[k];
-  return `<div class="cv-flip"><button type="button" data-fk="${k}" data-fa="h" class="${f.h < 0 ? 'on' : ''}" aria-pressed="${f.h < 0}" title="Mirror left-right (x × ${f.h < 0 ? '−1' : '+1'})" aria-label="Mirror ${CV_PLANES[k][0]} left-right">⇆</button><button type="button" data-fk="${k}" data-fa="v" class="${f.v < 0 ? 'on' : ''}" aria-pressed="${f.v < 0}" title="Mirror up-down (y × ${f.v < 0 ? '−1' : '+1'})" aria-label="Mirror ${CV_PLANES[k][0]} up-down">⇅</button></div>`; }
+const CV_AX = { F: { h: 0, v: 1 }, H: { h: 0, v: 2 }, S: { h: 2, v: 1 } };   // the axis (X, Y, Z) across and up-down in each plane
+const cvFlipTip = (a, n) => `Mirror ${a === 'h' ? 'left-right' : 'up-down'} (${'XYZ'[n]} × ${S.cv.sign[n] < 0 ? '−1' : '+1'})`;
+function cvFlipBtns(k) {
+  return `<div class="cv-flip">${['h', 'v'].map(a => { const n = CV_AX[k][a], on = S.cv.sign[n] < 0;
+    return `<button type="button" data-ax="${n}" data-fa="${a}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${cvFlipTip(a, n)}" aria-label="Mirror ${CV_PLANES[k][0]} ${a === 'h' ? 'left-right' : 'up-down'}">${a === 'h' ? '⇆' : '⇅'}</button>`; }).join('')}</div>`; }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#cv-plots .cv-flip button'); if (!b) return;
-  const f = S.cv.flip[b.dataset.fk]; f[b.dataset.fa] *= -1; try { localStorage.setItem('cvFlip', JSON.stringify(S.cv.flip)); } catch (e) {}
-  document.querySelectorAll(`#cv-plots .cv-flip button[data-fk="${b.dataset.fk}"]`).forEach(x => { const on = f[x.dataset.fa] < 0; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); x.title = (x.dataset.fa === 'h' ? 'Mirror left-right (x × ' : 'Mirror up-down (y × ') + (on ? '−1)' : '+1)'); });
-  cvDraw(); });
+  S.cv.sign[+b.dataset.ax] *= -1; try { localStorage.setItem('cvSign', JSON.stringify(S.cv.sign)); } catch (e) {}
+  document.querySelectorAll('#cv-plots .cv-flip button').forEach(x => { const n = +x.dataset.ax, on = S.cv.sign[n] < 0; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); x.title = cvFlipTip(x.dataset.fa, n); });
+  cvGeom(); });   // rebuilds the loop in the heart as well as the panels
 function cvPanels() {
   const box = $('#cv-plots'), items = cvItems(), n = items.reduce((a, it) => a + (it.pair ? 1 : 3), 0);
   if (!items.length) { box.className = 'none'; box.innerHTML = '<p class="cv-empty">No curves selected.</p>'; cvDraw(); return; }
@@ -2425,7 +2429,7 @@ function cvDraw() {
     const k = cn.dataset.k, it = D.items[+cn.dataset.i], W = cn.clientWidth, H = cn.clientHeight; if (!W || !it || !(it.pm || it.pr) || (!it.pair && !CV_PLANES[k])) return;
     if (cn.width !== Math.round(W * dpr)) { cn.width = Math.round(W * dpr); cn.height = Math.round(H * dpr); }
     const x = cn.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-    const an = it.pair && cvAnatPanel(it.pair), fl = !it.pair && S.cv.flip[k], proj = !it.pair ? p => { const q = CV_PLANES[k][1](p); return [q[0] * fl.h, q[1] * fl.v]; } : an ? p => [p[0] * an.a[0] + p[1] * an.b[0], p[0] * an.a[1] + p[1] * an.b[1]] : p => [p[0], -p[1]];
+    const an = it.pair && cvAnatPanel(it.pair), proj = !it.pair ? CV_PLANES[k][1] : an ? p => [p[0] * an.a[0] + p[1] * an.b[0], p[0] * an.a[1] + p[1] * an.b[1]] : p => [p[0], -p[1]];
     const sc = Math.min(W, H) * 0.44 / D.mx, cx = W / 2, cy = H / 2;
     x.strokeStyle = (LT ? 'rgba(106,18,80,.1)' : 'rgba(255,255,255,.08)'); x.beginPath();
     if (an) { // the two lead axes at their true angles in this plane, each named at its positive end
@@ -2528,7 +2532,7 @@ function cvCage() {
   if (it.pair) { const wa = f.dir[it.pair[0]], bs = D.items.map(x => f.dir[x.pair[1]]), mb = norm([0, 1, 2].map(c => bs.reduce((s, v) => s + v[c], 0)));
     const e2 = norm(sub(mb, wa.map(v => v * dot(mb, wa)))); E = [wa, e2, norm(cross(wa, e2))];
     axes = [[wa, it.pair[0] + ' +'], ...D.items.map((x, k) => [bs[k], x.pair[1] + ' +'])]; }
-  else { E = [[1, 0, 0], [0, -1, 0], [0, 0, 1]]; axes = [[E[0], 'X +'], [E[1], 'Y +'], [E[2], 'Z +']]; }
+  else { E = [[1, 0, 0], [0, -1, 0], [0, 0, 1]]; axes = E.map((e, k) => [e, 'XYZ'[k] + (S.cv.sign[k] < 0 ? ' −' : ' +')]); }   // a mirrored axis has its negative end here
   const P = [], faces = [], at = (k, sg, i, u, j, v) => [0, 1, 2].map(c => C0[c] + sg * Lc * E[k][c] + u * E[i][c] + v * E[j][c]);
   for (let k = 0; k < 3; k++) for (const sg of [-1, 1]) {
     const i = (k + 1) % 3, j = (k + 2) % 3, st0 = P.length / 3, n = 6;
