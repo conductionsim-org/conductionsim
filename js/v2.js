@@ -231,10 +231,20 @@ function cameraMats() {
   const c = G.cam, t = c.target;
   const eye = [t[0] + c.dist * Math.sin(c.yaw) * Math.cos(c.pitch), t[1] + c.dist * Math.sin(c.pitch), t[2] + c.dist * Math.cos(c.yaw) * Math.cos(c.pitch)];
   // tall, narrow screens: step back so the whole heart fits the width, and lift it above the 12-lead card
-  let asp = w / h, fit = asp < 0.9 ? Math.min(2, 0.76 / asp) : 1, lift = asp < 0.9 ? 0.1 : 0;
+  let asp = w / h, fit = asp < 0.9 ? Math.min(2, 0.76 / asp) : 1, lift = asp < 0.9 ? 0.1 : 0, P8 = 0;
   // phones: centre the heart in the free space between the top buttons and whatever sits below it (the rhythm bar, or a
   // module sheet), and size it to that space. With Waves open the rhythm bar and 12-lead strip sit on top of the sheet.
-  if (w <= 820) {
+  if (LAND.matches) {
+    // phones held sideways: centre the heart in the left column, between the header and the rhythm bar, and size it to fit
+    const B = document.body, wv = $('#waves:not([hidden])'), wvh = wv ? wv.offsetHeight + 6 : 0;
+    if (G.lay !== 'L' + wvh) { G.lay = 'L' + wvh; B.style.setProperty('--wvh', wvh + 'px'); }
+    const col = document.querySelector('#curves:not([hidden]),#lab:not([hidden]),#ekg-card:not([hidden])'), bar = $('#ekg-pick');
+    const right = col && col.offsetWidth ? col.getBoundingClientRect().left : w * 0.5, cw = Math.max(80, right - 8);
+    const top = 40, bot = bar ? Math.min(h, bar.getBoundingClientRect().top) - 4 : h, fv = Math.max(0.3, (bot - top) / h), fh = cw / w;
+    lift = 1 - (top + bot) / h - 0.04;
+    fit = Math.max(0.8 / fv, 0.66 * h / (fh * w));
+    P8 = 1 - (cw / 2 + 4) * 2 / w;   // NDC shift of the column's centre to the left
+  } else if (PHONE.matches) {
     const B = document.body, sh = document.querySelector('#curves:not([hidden]),#lab:not([hidden]),#waves:not([hidden])'), sH = sh ? sh.offsetHeight : 0;
     const wv = !!(sh && (sh.id === 'waves' || sh.classList.contains('min'))),   // the rhythm bar rides on Waves or a minimised sheet
       card = $('#ekg-card'), cH = card && !card.hidden ? card.offsetHeight : 0;
@@ -249,6 +259,7 @@ function cameraMats() {
   if (fit !== 1) for (let k = 0; k < 3; k++) eye[k] = t[k] + (eye[k] - t[k]) * fit;
   const V = M4.look(eye, t, [0, 1, 0]), P = M4.persp(0.62, w / h, 5, 4000);
   if (lift) P[9] -= lift;
+  if (P8) P[8] += P8;
   return { V, P, MVP: M4.mul(P, V), eye, w, h, dpr };
 }
 
@@ -1586,9 +1597,8 @@ function drawCompare() {
   if (!S.sim) return;
   // layout: 4x3 on wide screens; on a phone one lead at a time (chips choose it) or, with the 12 button, all twelve in
   // 4x3 in the same space; 6x2 when the card is enlarged
-  const mob = innerWidth < 820, big = $('#ekg-card').classList.contains('big');
-  const order = !mob || (S.grid12 && !big) ? [['I', 'aVR', 'V1', 'V4'], ['II', 'aVL', 'V2', 'V5'], ['III', 'aVF', 'V3', 'V6']]
-    : !big ? [[S.oneLead || 'II']] : [['I', 'V1'], ['II', 'V2'], ['III', 'V3'], ['aVR', 'V4'], ['aVL', 'V5'], ['aVF', 'V6']];
+  const mob = PHONE.matches, big = $('#ekg-card').classList.contains('big'), g43 = [['I', 'aVR', 'V1', 'V4'], ['II', 'aVL', 'V2', 'V5'], ['III', 'aVF', 'V3', 'V6']];
+  const order = big ? (mob ? [['I', 'V1'], ['II', 'V2'], ['III', 'V3'], ['aVR', 'V4'], ['aVL', 'V5'], ['aVF', 'V6']] : g43) : S.grid12 ? g43 : [[S.oneLead || 'II']];
   const rows = order.length, cols = order[0].length, cw = W / cols, ch = Hh / rows, shownL = order.flat();
   const sim = S.sim, ref = S.refSim, t0 = Math.round(ref ? Math.min(sim.vmin, ref.vmin) : sim.vmin) - 220, t1 = t0 + 760, span = t1 - t0;
   const m = S.meas && S.meas.ok ? S.meas : null;
@@ -1817,7 +1827,8 @@ function bindUI() {
   $('#card-x').onclick = () => { const c = $('#ekg-card'), big = !c.classList.contains('big'); c.classList.toggle('big', big); $('#src').hidden = !(big && S.img); $('#card-x').textContent = big ? '⤡' : '⤢'; requestAnimationFrame(() => { drawCompare(); drawOverlay(); }); };
   // phone: which lead the single-lead card shows
   // phone: one lead or all twelve in the small card (remembered on this device)
-  try { S.grid12 = localStorage.getItem('conductionsim-12') === '1'; } catch (e) {}
+  // all twelve by default on desktop and sideways phones, one lead on upright phones; the choice is kept on this device
+  S.grid12 = !PHONE.matches; try { const v = localStorage.getItem('conductionsim-12'); if (v != null) S.grid12 = v === '1'; } catch (e) {}
   const sync12 = () => { $('#ekg-card').classList.toggle('g12', !!S.grid12); $('#card-12').classList.toggle('on', !!S.grid12); $('#card-12').setAttribute('aria-pressed', !!S.grid12); };
   sync12(); $('#card-12').onclick = () => { S.grid12 = !S.grid12; try { localStorage.setItem('conductionsim-12', S.grid12 ? '1' : '0'); } catch (e) {} sync12(); requestAnimationFrame(drawCompare); };
   $('#lead-chips').innerHTML = LEADS.map(l => `<button data-l="${l}"${l === 'II' ? ' class="on"' : ''}>${l}</button>`).join('');
@@ -2659,12 +2670,14 @@ function bindCurves() {
   $('#cv-win').onclick = e => { const b = e.target.closest('button'); if (!b) return; const w = b.dataset.w; S.cv.win[w] = !S.cv.win[w]; if (!Object.values(S.cv.win).some(Boolean)) S.cv.win[w] = true; b.classList.toggle('on', S.cv.win[w]); cvGeom(); };
   // the curves are always drawn in the heart (S.cv.inHeart stays true)
 }
-const PHONE = matchMedia('(max-width:820px)');
+// upright phones (the bottom-sheet layout) and phones held sideways (two columns); the same queries as the stylesheets
+const PHONE = matchMedia('(max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px)');
+const LAND = matchMedia('(orientation:landscape) and (max-height:500px)');
 function minSheet(sheet, on) { sheet.classList.toggle('min', on); syncMinBtns(); if (!on && sheet.id === 'curves') cvDraw(); }
 function syncMinBtns() { for (const id of ['waves', 'curves', 'lab']) { const sh = $('#' + id), b = sh.querySelector('.lab-h .ic'), m = sh.classList.contains('min');
   if (!PHONE.matches && m) sh.classList.remove('min');
   b.textContent = PHONE.matches ? (m ? '⌃' : '⌄') : '✕'; b.setAttribute('aria-label', PHONE.matches ? (m ? 'Expand' : 'Minimize') : 'Close'); } }
-function syncTopr() { $('.topr').classList.toggle('row', !!curModule()); document.body.classList.toggle('sheet', !!curModule()); }
+function syncTopr() { const m = curModule(); $('.topr').classList.toggle('row', !!m); document.body.classList.toggle('sheet', !!m); document.body.classList.toggle('sheet-side', m === 'lab' || m === 'curves'); }
 function curModule() { return S.lab.open ? 'lab' : S.cv.open ? 'curves' : S.wvOpen ? 'waves' : null; }
 // one module at a time: whatever is showing is turned off first (its display undone), then the new one, unless it was the same
 function setModule(k) {

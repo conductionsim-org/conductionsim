@@ -136,7 +136,7 @@ a{color:#eee8d5}
 
 #lead-chips{display:none}
 @media (min-width:821px) and (max-width:1180px){#ekg-pick{left:calc((100vw - min(380px,40vw) - 28px) / 2)}#ekg-pick .bar{width:min(440px,calc(100vw - min(380px,40vw) - 80px))}}
-@media (max-width:820px){
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){
   .brand{top:13px;left:14px}.brand span{display:none}
   .topr{top:10px;right:10px;gap:6px;flex-direction:row}.topr .pill{height:32px;padding:0 12px;font-size:13px}.topr .ghost{display:none}
   #ekg-pick{top:auto;bottom:206px;left:12px;right:12px;transform:none;width:auto}
@@ -182,11 +182,11 @@ a{color:#eee8d5}
 #cv-time{display:block;width:100%;height:34px;margin:0 0 6px}
 #cv-plots canvas{position:absolute;inset:0;width:100%;height:100%}
 #cv-plots figcaption{position:absolute;left:6px;top:4px;font-size:10.5px;color:var(--mu);pointer-events:none}
-@media (max-width:820px){#curves,#lab{left:0;right:0;bottom:0;top:auto;width:auto;max-height:64vh;border-radius:16px 16px 0 0;z-index:9;padding-bottom:20px}#cv-plots.one{max-width:260px;margin:0 auto}}
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){#curves,#lab{left:0;right:0;bottom:0;top:auto;width:auto;max-height:64vh;border-radius:16px 16px 0 0;z-index:9;padding-bottom:20px}#cv-plots.one{max-width:260px;margin:0 auto}}
 
 /* phones, a module sheet open: the sheet keeps to the lower part of the screen, the curve plots scroll sideways in one
    row, and the checkbox box steps aside, so the heart (lifted into the top part by the camera) stays in view */
-@media (max-width:820px){
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){
   #lab,#curves,#waves{max-height:46vh}
   #cv-plots,#cv-plots.one,#cv-plots.multi{display:flex;overflow-x:auto;gap:6px;max-width:none;margin:0;scroll-snap-type:x mandatory;padding-bottom:4px}
   #cv-plots.none{display:block}
@@ -200,11 +200,11 @@ a{color:#eee8d5}
 #pick-menu[hidden]{display:none}
 #pick-list{order:1;flex:1 1 auto;min-height:0;overflow:auto}
 #pick-menu .upl{order:2;flex:none;margin:6px 0 0}
-@media (max-width:820px){#pick-menu{max-height:calc(100vh - 340px);max-height:calc(100dvh - 330px)}}
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){#pick-menu{max-height:calc(100vh - 340px);max-height:calc(100dvh - 330px)}}
 
 /* phones, Waves open: the sheet stays compact and the rhythm bar and 12-lead strip ride on top of it (--sh, --ch: sheet
    and card heights, set from js) */
-@media (max-width:820px){
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){
   #waves{padding:12px 12px calc(8px + env(safe-area-inset-bottom))}
   #waves .lab-h{padding-left:9px;margin-bottom:4px}
   body.sheet-wv #ekg-card{bottom:calc(var(--sh,0px) + 8px)}
@@ -213,7 +213,7 @@ a{color:#eee8d5}
 
 /* phones, Curves open: a compact sheet so the heart keeps most of the screen. The curve choices scroll sideways in one
    row (faded at the right edge to show there is more), and the plots are smaller */
-@media (max-width:820px){
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){
   #curves{padding:10px 12px calc(8px + env(safe-area-inset-bottom));max-height:42vh}
   #curves .lab-h{margin-bottom:6px}
   #cv-sel{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:6px;padding-right:24px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
@@ -225,7 +225,7 @@ a{color:#eee8d5}
   #cv-plots figure{flex:0 0 92px;width:92px;height:92px}
 }
 /* phones, Curves or Lead Lab open: the rhythm bar and 12-lead strip (which would sit behind the sheet) are tucked away */
-@media (max-width:820px){body.sheet:not(.sheet-wv) #ekg-pick,body.sheet:not(.sheet-wv) #ekg-card:not(.big){visibility:hidden}}
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){body.sheet:not(.sheet-wv) #ekg-pick,body.sheet:not(.sheet-wv) #ekg-card:not(.big){visibility:hidden}}
 
 /* Curves choices in four kinds: lead pairs (cyan), Frank's (violet), the groups (green), Deselect All (muted red) */
 #cv-sel button.fr{color:#9fa2e0;border-color:rgba(108,113,196,.35)}#cv-sel button.fr.on{border-color:#6c71c4;background:rgba(108,113,196,.16);color:#fdf6e3}
@@ -234,11 +234,11 @@ a{color:#eee8d5}
 .desel{background:rgba(220,50,47,.06);border:1px solid rgba(220,50,47,.4);border-radius:7px;padding:4px 9px;font-size:12px;color:#dc322f;cursor:pointer}
 .desel:hover{border-color:#dc322f;background:rgba(220,50,47,.14)}
 /* phones: a minimised sheet keeps only its title bar */
-@media (max-width:820px){#waves.min>:not(.lab-h),#curves.min>:not(.lab-h),#lab.min>:not(.lab-h){display:none}.min .lab-h{margin-bottom:0;cursor:pointer}.lab-h .ic{font-size:16px;padding:2px 8px}}
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){#waves.min>:not(.lab-h),#curves.min>:not(.lab-h),#lab.min>:not(.lab-h){display:none}.min .lab-h{margin-bottom:0;cursor:pointer}.lab-h .ic{font-size:16px;padding:2px 8px}}
 .fld[hidden]{display:none}
 /* the display checkboxes: always shown on wider screens; on phones folded into a Layers button, available with any sheet */
 #vis-tog{display:none}
-@media (max-width:820px){
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){
   #vis-tog{display:inline-flex;height:30px;padding:0 12px;font-size:12px}
   #vis-tog[aria-expanded=true]{border-color:var(--ui-on)}
   #maps .vis,body.sheet #maps .vis{display:none}
@@ -264,11 +264,11 @@ a{color:#eee8d5}
 #bpm input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;border:0;background:rgba(238,232,213,.95);box-shadow:0 0 0 4px rgba(42,161,152,.16),0 1px 4px rgba(0,0,0,.4)}
 #bpm input:active::-webkit-slider-thumb,#bpm input:focus-visible::-webkit-slider-thumb{transform:scale(1.25)}
 @media (min-width:821px) and (max-width:1180px){#bpm{width:min(400px,calc(100vw - min(380px,40vw) - 120px))}}
-@media (max-width:820px){#bpm{width:100%;min-width:0;height:40px;margin-bottom:2px;padding:0 10px}#bpm input{height:40px}#bpm input::-webkit-slider-thumb{width:24px;height:24px;margin-top:-10.5px}#bpm input::-moz-range-thumb{width:24px;height:24px}}
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){#bpm{width:100%;min-width:0;height:40px;margin-bottom:2px;padding:0 10px}#bpm input{height:40px}#bpm input::-webkit-slider-thumb{width:24px;height:24px;margin-top:-10.5px}#bpm input::-moz-range-thumb{width:24px;height:24px}}
 /* playback speed toggle, beside play/pause: slow motion or real time */
 #btn-spd{flex:none;width:52px;border:0;border-right:1px solid rgba(255,255,255,.14);background:none;color:var(--mu);font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer}
 #btn-spd:hover{background:rgba(255,255,255,.06)}#btn-spd.on{color:var(--ui);font-weight:600}
-@media (max-width:820px){#btn-spd{width:48px}}
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){#btn-spd{width:48px}}
 /* Lead Lab: paced 12-lead readout chips */
 .lab-e{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 8px}.lab-e:empty{display:none}
 .lab-e span{display:inline-flex;gap:5px;align-items:baseline;padding:3px 8px;border:1px solid var(--ln);border-radius:7px;background:rgba(255,255,255,.03);font-size:11.5px;font-variant-numeric:tabular-nums}
@@ -283,7 +283,7 @@ button.brand{background:none;border:0;padding:0;font:inherit;font-weight:600;fon
 .brand-menu[hidden]{display:none}
 .brand-menu a{display:block;padding:9px 12px;border-radius:8px;color:var(--tx);text-decoration:none;font-size:14px}
 .brand-menu a:hover,.brand-menu a:focus-visible{background:color-mix(in srgb,var(--tx) 8%,transparent);outline:none}
-@media (max-width:820px){.brand-menu{top:46px;left:10px}.brand-menu a{padding:11px 14px;font-size:15px}}
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){.brand-menu{top:46px;left:10px}.brand-menu a{padding:11px 14px;font-size:15px}}
 
 /* Lead Lab: the suggested setting, noted quietly */
 #lab-sug.sug{display:block;margin:-2px 0 8px;min-height:14px}
@@ -291,19 +291,55 @@ button.brand{background:none;border:0;padding:0;font:inherit;font-weight:600;fon
 #lab-sug button.sugnote{min-height:0;line-height:1.3;cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,#93a1a1 40%,transparent);text-underline-offset:2px}
 #lab-sug button.sugnote:hover{opacity:1}
 
-/* phone: the 12 button switches the small card between one lead and all twelve */
-#card-12{display:none}
-@media (max-width:820px){
-  #card-12{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;border:1px solid var(--ln);border-radius:6px;padding:3px 7px;margin-right:2px}
-  #card-12.on{color:#859900;border-color:currentColor}
-  #ekg-card.big #card-12{display:none}
-  #ekg-card.g12:not(.big) #lead-chips{display:none}
+/* the 12 button switches the small card between one lead (lead chips, header, enlarge) and all twelve (the grid takes
+   the header's space; the 12 button sits over the bottom-right corner, no enlarge). Every screen size. */
+#card-12{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;border:1px solid var(--ln);border-radius:6px;padding:3px 7px;margin-right:2px}
+#card-12.on{color:#859900;border-color:currentColor}
+#ekg-card.big #card-12{display:none}
+#ekg-card:not(.g12):not(.big) #lead-chips{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;margin:0 0 6px;scrollbar-width:none}
+#lead-chips::-webkit-scrollbar{display:none}
+#lead-chips button{flex:none;min-width:0;padding:2px 5px;font-size:11px}
+#ekg-card.g12:not(.big) #lead-chips{display:none}
+#ekg-card.g12:not(.big) .card-h{position:absolute;right:12px;bottom:12px;padding:0;min-height:0;z-index:3}
+#ekg-card.g12:not(.big) .card-h>:not(#card-12){display:none}
+#ekg-card.g12:not(.big) #card-12{margin:0;background:rgba(0,43,54,.85)}
+#ekg-card.g12:not(.big){padding-top:8px}
+#ekg-card.g12:not(.big) .cmpw{height:200px}
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){
+  #lead-chips button{min-width:38px;padding:5px 7px}
   #ekg-card.g12:not(.big) .cmpw{height:174px}
-  /* all twelve: the grid takes the header's space; the 12 button sits over the bottom-right corner, no enlarge */
-  #ekg-card.g12:not(.big) .card-h{position:absolute;right:12px;bottom:12px;padding:0;min-height:0;z-index:3}
-  #ekg-card.g12:not(.big) .card-h>:not(#card-12){display:none}
-  #ekg-card.g12:not(.big) #card-12{margin:0;background:rgba(0,43,54,.85)}
-  #ekg-card.g12:not(.big){padding-top:8px}
+}
+
+/* phones held sideways (wider than tall, under 500 px tall): two columns. Left, the heart (framed in js), with the bpm
+   slider and rhythm bar under it; right, the EKG card filling the column. Maps opens at the top of that column with the
+   card below it (--wvh, set from js); VCG and Lead Lab take the column in place of the card. The header is compacted,
+   and the colour legend and footer are hidden. */
+@media (orientation:landscape) and (max-height:500px){
+  :root{--rc:min(52vw,520px)}
+  .brand{top:11px;left:10px}.brand span{display:none}
+  .topr{top:6px;right:8px;gap:5px;flex-direction:row}.topr .pill{height:28px;padding:0 10px;font-size:12px}
+  .disc,#legend{display:none}
+  #maps{top:6px;left:40px;transform:none;gap:5px;z-index:11}
+  #vis-tog{display:inline-flex;height:28px;padding:0 10px;font-size:12px}
+  #vis-tog[aria-expanded=true]{border-color:var(--ui-on)}
+  #maps .vis{display:none;padding:6px 8px;font-size:11px;gap:4px}#maps.open .vis{display:grid}
+  #ekg-pick{left:8px;right:auto;bottom:6px;top:auto;transform:none;width:calc(100vw - var(--rc) - 24px)}
+  #ekg-pick .bar{width:100%;min-width:0;height:40px}
+  #bpm{width:100%;min-width:0;height:30px;margin-bottom:0}#bpm input{height:30px}
+  #pick-menu{left:0;right:0;transform:none;width:auto;bottom:50px;max-height:calc(100vh - 110px);max-height:calc(100dvh - 110px)}
+  #status{max-width:calc(100vw - var(--rc) - 30px)}
+  #ekg-card,#ekg-card.big{left:auto;right:8px;top:calc(44px + var(--wvh,0px));bottom:8px;width:var(--rc);display:flex;flex-direction:column;padding:6px 8px 8px;border-radius:12px}
+  #ekg-card[hidden]{display:none}
+  #ekg-card .cmpw,#ekg-card.big .cmpw,#ekg-card.g12:not(.big) .cmpw{flex:1 1 auto;height:auto;min-height:60px}
+  #ekg-card.big{left:8px;width:auto;top:44px;z-index:9;overflow:auto;background:rgba(5,46,57,.94)}
+  #ekg-card.big .cmpw{flex:0 0 auto;height:calc(100vh - 80px);height:calc(100dvh - 80px)}
+  #ekg-card.big #lead-chips{display:none}
+  #waves{top:44px;right:8px;left:auto;bottom:auto;width:var(--rc);padding:6px 8px;border-radius:12px}
+  #waves .lab-h{margin-bottom:2px;padding-left:4px}
+  #waves .seg{flex-direction:row;gap:4px}#waves .seg button{padding:5px 10px}
+  #curves,#lab{top:44px;right:8px;left:auto;bottom:8px;width:var(--rc);max-height:none;border-radius:12px;padding:8px 10px 10px}
+  body.sheet-side #ekg-card:not(.big){display:none}
+  #cv-plots,#cv-plots.multi{grid-template-columns:repeat(3,1fr)}
 }
 
 #btn-play{display:flex;align-items:center;justify-content:center}#btn-play svg{width:16px;height:16px;display:block}
