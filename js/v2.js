@@ -2674,6 +2674,12 @@ function bindCurves() {
   // every button toggles on its own, so any mix (or none) can be shown together
   $('#cv-sel').onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.s, cur = S.cv.sel;
     S.cv.sel = cur.includes(v) ? cur.filter(x => x !== v) : cur.concat(v);
+    // a group and its member pairs move together: choosing a group chooses all its pairs (clearing it clears them), and
+    // the group stays on only while every one of its pairs is on
+    const gk = g => CV_GROUPS[g].map(p => p.join('|'));
+    if (v.startsWith('g:')) { const m = gk(v.slice(2)); S.cv.sel = S.cv.sel.includes(v) ? S.cv.sel.concat(m.filter(k => !S.cv.sel.includes(k))) : S.cv.sel.filter(k => !m.includes(k)); }
+    for (const g of Object.keys(CV_GROUPS)) { const on = gk(g).every(k => S.cv.sel.includes(k)), has = S.cv.sel.includes('g:' + g);
+      if (on && !has) S.cv.sel.push('g:' + g); else if (!on && has) S.cv.sel = S.cv.sel.filter(k => k !== 'g:' + g); }
     document.querySelectorAll('#cv-sel button').forEach(x => x.classList.toggle('on', S.cv.sel.includes(x.dataset.s))); cvGeom(); cvPanels(); };
   $('#cv-str').onclick = () => { S.cv.stretch = !S.cv.stretch; $('#cv-str').classList.toggle('on', S.cv.stretch); $('#cv-str').setAttribute('aria-pressed', S.cv.stretch); cvGeom(); };
   $('#cv-none').onclick = () => { S.cv.sel = []; document.querySelectorAll('#cv-sel button').forEach(x => x.classList.remove('on')); cvGeom(); cvPanels(); };
