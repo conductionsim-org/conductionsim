@@ -1742,7 +1742,9 @@ function loadDemo(k) {
 
 // ---------------------------------------------------------------- transport
 let lastT = 0;
-function syncPlay() { $('#btn-play').textContent = S.playing ? '❚❚' : '►'; $('#btn-play').setAttribute('aria-label', S.playing ? 'Pause' : 'Play'); }
+// drawn icons, the same size in every font (the ► character rendered far smaller than ❚❚)
+const ICON_PAUSE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"/></svg>', ICON_PLAY = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.6v10.8a.8.8 0 0 0 1.2.7l8.4-5.4a.8.8 0 0 0 0-1.4L5.7 1.9a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg>';
+function syncPlay() { $('#btn-play').innerHTML = S.playing ? ICON_PAUSE : ICON_PLAY; $('#btn-play').setAttribute('aria-label', S.playing ? 'Pause' : 'Play'); }
 function frame(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   const TL = S.timeline;
