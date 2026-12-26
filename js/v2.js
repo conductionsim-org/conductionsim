@@ -2458,10 +2458,10 @@ function cvPairFrame() {
 }
 // time axis of the curves in the heart (Stretched): from Wilson's central terminal to the apex. Each window (P, QRS, ST-T)
 // runs its full length, so the QRS ends at the apex and the ST-T starts again at the terminal (each has its own time scale).
-// The P wave runs on the same line before the terminal, on the QRS's time scale, and ends at the terminal: it starts back
-// along the line beyond WCT, toward the base (short of the SA node, which is off the line)
+// The P wave runs on the same line before the terminal, on the ST-T's (slower) time scale, and ends at the terminal: it
+// starts back along the line beyond WCT, about a third of the axis length toward the base (short of the SA node)
 function cvTau(D) { const f = {}, l = {}; D.seg.forEach((g, i) => { if (g) { if (f[g] == null) f[g] = i; l[g] = i; } });
-  const qn = f.QRS != null ? Math.max(1, l.QRS - f.QRS) : 1;
+  const qn = f.T != null ? Math.max(1, l.T - f.T) : f.QRS != null ? Math.max(1, (l.QRS - f.QRS) * 3.5) : 1;
   D.tau = D.seg.map((g, i) => !g ? 0 : g === 'P' ? -(l.P - i) / qn : (i - f[g]) / Math.max(1, l[g] - f[g])); }
 function cvApex() { return S.H.A.apex.map(v => v * HE.K); }
 function cvAxisAt(i) { const O = G.pf ? G.pf.O : S.H.Cv, P = cvApex(), q = S.cv.stretch ? (S.cv.data.tau[i] || 0) : 0; return [0, 1, 2].map(c => O[c] + (P[c] - O[c]) * q); }
