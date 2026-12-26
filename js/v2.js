@@ -1585,9 +1585,10 @@ function drawCompare() {
   cnv.width = W * dpr; cnv.height = Hh * dpr; const x = cnv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
   x.clearRect(0, 0, W, Hh);
   if (!S.sim) return;
-  // layout: 4x3 on wide screens; on a phone one lead at a time (chips choose it), or 6x2 when the card is enlarged
+  // layout: 4x3 on wide screens; on a phone one lead at a time (chips choose it) or, with the 12 button, all twelve in
+  // 4x3 in the same space; 6x2 when the card is enlarged
   const mob = innerWidth < 820, big = $('#ekg-card').classList.contains('big');
-  const order = !mob ? [['I', 'aVR', 'V1', 'V4'], ['II', 'aVL', 'V2', 'V5'], ['III', 'aVF', 'V3', 'V6']]
+  const order = !mob || (S.grid12 && !big) ? [['I', 'aVR', 'V1', 'V4'], ['II', 'aVL', 'V2', 'V5'], ['III', 'aVF', 'V3', 'V6']]
     : !big ? [[S.oneLead || 'II']] : [['I', 'V1'], ['II', 'V2'], ['III', 'V3'], ['aVR', 'V4'], ['aVL', 'V5'], ['aVF', 'V6']];
   const rows = order.length, cols = order[0].length, cw = W / cols, ch = Hh / rows, shownL = order.flat();
   const sim = S.sim, ref = S.refSim, t0 = Math.round(ref ? Math.min(sim.vmin, ref.vmin) : sim.vmin) - 220, t1 = t0 + 760, span = t1 - t0;
@@ -1799,6 +1800,10 @@ function bindUI() {
   // EKG card
   $('#card-x').onclick = () => { const c = $('#ekg-card'), big = !c.classList.contains('big'); c.classList.toggle('big', big); $('#src').hidden = !(big && S.img); $('#card-x').textContent = big ? '⤡' : '⤢'; requestAnimationFrame(() => { drawCompare(); drawOverlay(); }); };
   // phone: which lead the single-lead card shows
+  // phone: one lead or all twelve in the small card (remembered on this device)
+  try { S.grid12 = localStorage.getItem('conductionsim-12') === '1'; } catch (e) {}
+  const sync12 = () => { $('#ekg-card').classList.toggle('g12', !!S.grid12); $('#card-12').classList.toggle('on', !!S.grid12); $('#card-12').setAttribute('aria-pressed', !!S.grid12); };
+  sync12(); $('#card-12').onclick = () => { S.grid12 = !S.grid12; try { localStorage.setItem('conductionsim-12', S.grid12 ? '1' : '0'); } catch (e) {} sync12(); requestAnimationFrame(drawCompare); };
   $('#lead-chips').innerHTML = LEADS.map(l => `<button data-l="${l}"${l === 'II' ? ' class="on"' : ''}>${l}</button>`).join('');
   $('#lead-chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.oneLead = b.dataset.l; document.querySelectorAll('#lead-chips button').forEach(x => x.classList.toggle('on', x === b)); drawCompare(); };
   // lab

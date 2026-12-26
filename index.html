@@ -10,8 +10,8 @@
 <link rel="canonical" href="https://conductionsim.org/">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="ConductionSim.org — 12-lead EKG to 3D cardiac conduction"><meta property="og:description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim.org">
-<link rel="stylesheet" href="css/v2.css?v=r20261226d">
-<link rel="stylesheet" href="css/v2-light.css?v=r20261226d" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="css/v2.css?v=r20261226e">
+<link rel="stylesheet" href="css/v2-light.css?v=r20261226e" media="(prefers-color-scheme: light)">
 </head>
 <body>
 <div id="loading"><div class="pulse"></div></div>
@@ -68,7 +68,7 @@
 
 <!-- bottom-right: resultant vs modeled 12-lead -->
 <div id="ekg-card">
-  <div class="card-h"><span class="lg"><i class="sw ref"></i><span id="lg-ref">EKG</span><i class="sw mod"></i><span id="lg-mod">Model</span></span><span id="card-qrs"></span><button id="card-x" class="ic" title="Enlarge" aria-label="Enlarge">⤢</button></div>
+  <div class="card-h"><span class="lg"><i class="sw ref"></i><span id="lg-ref">EKG</span><i class="sw mod"></i><span id="lg-mod">Model</span></span><span id="card-qrs"></span><button id="card-12" class="ic" aria-pressed="false" title="Show all 12 leads" aria-label="Show all 12 leads">12</button><button id="card-x" class="ic" title="Enlarge" aria-label="Enlarge">⤢</button></div>
   <div id="lead-chips" class="chips"></div>
   <div class="cmpw"><canvas id="cmp"></canvas><canvas id="cmp-cur"></canvas></div>
   <div id="src" hidden>
@@ -131,13 +131,13 @@
     <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
   </div>
 </div>
-<script src="js/engine.js?v=r20261226d"></script>
-<script src="js/digitizer.js?v=r20261226d"></script>
-<script src="js/tracenet.js?v=r20261226d"></script>
-<script src="js/interpret.js?v=r20261226d"></script>
-<script src="js/ekgshare.js?v=r20261226d"></script>
-<script src="js/vcgmath.js?v=r20261226d"></script>
-<script src="assets/torso.js?v=r20261226d"></script>
-<script src="js/v2.js?v=r20261226d"></script>
+<script src="js/engine.js?v=r20261226e"></script>
+<script src="js/digitizer.js?v=r20261226e"></script>
+<script src="js/tracenet.js?v=r20261226e"></script>
+<script src="js/interpret.js?v=r20261226e"></script>
+<script src="js/ekgshare.js?v=r20261226e"></script>
+<script src="js/vcgmath.js?v=r20261226e"></script>
+<script src="assets/torso.js?v=r20261226e"></script>
+<script src="js/v2.js?v=r20261226e"></script>
 </body>
 </html>
