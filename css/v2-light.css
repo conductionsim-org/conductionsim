@@ -299,5 +299,10 @@ button.brand{background:none;border:0;padding:0;font:inherit;font-weight:600;fon
   #card-12.on{color:#015d67;border-color:currentColor}
   #ekg-card.big #card-12{display:none}
   #ekg-card.g12:not(.big) #lead-chips{display:none}
-  #ekg-card.g12:not(.big) .cmpw{height:150px}
+  #ekg-card.g12:not(.big) .cmpw{height:174px}
+  /* all twelve: the grid takes the header's space; the 12 button sits over the bottom-right corner, no enlarge */
+  #ekg-card.g12:not(.big) .card-h{position:absolute;right:12px;bottom:12px;padding:0;min-height:0;z-index:3}
+  #ekg-card.g12:not(.big) .card-h>:not(#card-12){display:none}
+  #ekg-card.g12:not(.big) #card-12{margin:0;background:rgba(255,255,255,.9)}
+  #ekg-card.g12:not(.big){padding-top:8px}
 }
