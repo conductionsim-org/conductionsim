@@ -1,10 +1,10 @@
 /* ConductionSim — LIGHT theme for the content pages (About, Privacy, 404), loaded only when the device prefers light.
-   Overrides site.css with the teal palette on near-white: Forest #015d67 text, Kelly #00acb1 accent, teal greys. */
-:root{color-scheme:light;--bg:#f5f9f9;--pn:#ffffff;--ln:#d5e4e6;--ink:#015d67;--mu:#47878e;--red:#00acb1;--trace:#00acb1;--grid:rgba(1,93,103,.035);--grid5:rgba(1,93,103,.07)}
-a{color:#1f6c75}a:focus-visible,.cta:focus-visible{outline-color:#00acb1}
-.top{background:rgba(250,252,252,.88)}
-.cta{color:#fff}
-.cta.ghost{border-color:#adc9cd}
-.hero p.lead,.band .intro{color:#1f6c75}
-.note{background:#ffffff;border-color:#d5e4e6;color:#1f6c75}
-.prose p,.prose li{color:#1f6c75}
+   Overrides site.css with Solarized light: base3 #fdf6e3 ground, base02 #073642 text, cyan #2aa198 accent. */
+:root{color-scheme:light;--bg:#fdf6e3;--pn:#fffbf0;--ln:#e6dfc8;--ink:#073642;--mu:#657b83;--red:#2aa198;--trace:#2aa198;--grid:rgba(7,54,66,.035);--grid5:rgba(7,54,66,.07)}
+a{color:#586e75}a:focus-visible,.cta:focus-visible{outline-color:#2aa198}
+.top{background:rgba(255,251,240,.88)}
+.cta{color:#fffbf0}
+.cta.ghost{border-color:#cdc5ab}
+.hero p.lead,.band .intro{color:#586e75}
+.note{background:#fffbf0;border-color:#e6dfc8;color:#586e75}
+.prose p,.prose li{color:#586e75}
