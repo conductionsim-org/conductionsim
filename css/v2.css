@@ -347,3 +347,9 @@ button.brand{background:none;border:0;padding:0;font:inherit;font-weight:600;fon
 }
 
 #btn-play{display:flex;align-items:center;justify-content:center}#btn-play svg{width:16px;height:16px;display:block}
+
+/* theme button (top right, beside Maps): sun in dark mode, moon in light mode; the icon is the theme it switches to */
+.topr .theme{width:34px;padding:0;justify-content:center}.topr .theme svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.theme .i-moon,[data-theme=light] .theme .i-sun{display:none}[data-theme=light] .theme .i-moon{display:block}
+@media (max-width:820px) and (orientation:portrait),(max-width:820px) and (min-height:501px){.topr .theme{width:32px}}
+@media (orientation:landscape) and (max-height:500px){.topr .theme{width:28px}.topr .theme svg{width:14px;height:14px}}

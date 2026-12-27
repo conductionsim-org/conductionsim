@@ -10,8 +10,9 @@
 <link rel="canonical" href="https://conductionsim.org/">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="ConductionSim.org — 12-lead EKG to 3D cardiac conduction"><meta property="og:description" content="Upload a 12-lead EKG and watch the matching cardiac conduction sequence on an interactive 3D heart. Educational simulator that runs in your browser."><meta property="og:image" content="https://conductionsim.org/img/og.png"><meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="https://conductionsim.org/"><meta property="og:type" content="website"><meta property="og:site_name" content="ConductionSim.org">
-<link rel="stylesheet" href="css/v2.css?v=r20261226q">
-<link rel="stylesheet" href="css/v2-light.css?v=r20261226q" media="(prefers-color-scheme: light)">
+<link rel="stylesheet" href="css/v2.css?v=r20261227a">
+<link rel="stylesheet" href="css/v2-light.css?v=r20261227a" media="(prefers-color-scheme: light)" id="css-light">
+<script src="js/theme.js?v=r20261227a"></script>
 </head>
 <body>
 <div id="loading"><div class="pulse"></div></div>
@@ -39,6 +40,7 @@
 </div>
 
 <div class="topr">
+  <button id="theme-btn" class="pill theme" aria-label="Switch light or dark mode"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></button>
   <button id="wv-btn" class="pill" aria-pressed="false">Maps</button>
   <button id="cv-btn" class="pill" aria-pressed="false">VCG</button>
   <button id="lab-btn" class="pill" aria-pressed="false">Lead Lab</button>
@@ -133,13 +135,13 @@
     <div class="act"><button class="btn" id="consent-no">Cancel</button><button class="btn pri" id="consent-ok">I understand — continue</button></div>
   </div>
 </div>
-<script src="js/engine.js?v=r20261226q"></script>
-<script src="js/digitizer.js?v=r20261226q"></script>
-<script src="js/tracenet.js?v=r20261226q"></script>
-<script src="js/interpret.js?v=r20261226q"></script>
-<script src="js/ekgshare.js?v=r20261226q"></script>
-<script src="js/vcgmath.js?v=r20261226q"></script>
-<script src="assets/torso.js?v=r20261226q"></script>
-<script src="js/v2.js?v=r20261226q"></script>
+<script src="js/engine.js?v=r20261227a"></script>
+<script src="js/digitizer.js?v=r20261227a"></script>
+<script src="js/tracenet.js?v=r20261227a"></script>
+<script src="js/interpret.js?v=r20261227a"></script>
+<script src="js/ekgshare.js?v=r20261227a"></script>
+<script src="js/vcgmath.js?v=r20261227a"></script>
+<script src="assets/torso.js?v=r20261227a"></script>
+<script src="js/v2.js?v=r20261227a"></script>
 </body>
 </html>
