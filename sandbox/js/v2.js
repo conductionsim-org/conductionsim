@@ -2427,7 +2427,7 @@ const VM = window.VCGMath, D2R = Math.PI / 180;
 const cvFr = a => [Math.cos(a * D2R), Math.sin(a * D2R), 0], cvPr = a => [Math.cos(a * D2R), 0, Math.sin(a * D2R)];
 const CV_U = { I: cvFr(0), II: cvFr(60), III: cvFr(120), aVR: cvFr(-150), aVL: cvFr(-30), aVF: cvFr(90), V1: cvPr(120), V2: cvPr(90), V3: cvPr(75), V4: cvPr(60), V5: cvPr(30), V6: cvPr(0) };
 const CV_PAIRS = [['I', 'II'], ['I', 'aVF'], ['II', 'aVL'], ['III', 'aVR'], ['V1', 'V5'], ['V2', 'V6'], null, ['aVF', 'V1'], ['aVF', 'V2'], ['aVF', 'V3'], ['aVF', 'V4'], ['aVF', 'V5'], ['aVF', 'V6'], null, ['V2', 'I'], ['V2', 'II'], ['V2', 'III'], ['V2', 'aVR'], ['V2', 'aVL'], ['V2', 'aVF']];
-S.cv = { open: false, sel: ['I|II'], win: { P: false, QRS: true, T: true }, inHeart: true, data: null, stretch: false };
+S.cv = { open: false, sel: ['I|II'], win: { P: false, QRS: true, T: true }, inHeart: true, data: null, stretch: false, toroid: false };
 // both beats sampled every 2 ms from before P to after T, baseline (PR segment) removed
 function cvBuild() {
   const sim = S.sim; if (!sim) { S.cv.data = null; return; }
@@ -2442,7 +2442,8 @@ function cvBuild() {
     if (rec && m.med[l]) { const s2 = m.med[l].sig; rec[l] = base(ks.map(k => { const x = m.on + (k - cs) * m.fs / 1000, i = Math.floor(x), f = x - i; return (s2[i] ?? 0) * (1 - f) + (s2[i + 1] ?? s2[i] ?? 0) * f; })); } }
   if (rec && VM && VM.completeLimb(rec).length) for (const l in rec) delete rec[l];
   const seg = k => (pr && k >= -pr && k < -pr + 120 && k < -10) ? 'P' : (k >= -6 && k <= qrs + 6) ? 'QRS' : (k > qrs + 6 && k <= qt + 30) ? 'T' : null;
-  S.cv.data = { ks, mod, rec: rec && rec.I ? rec : null, seg: ks.map(seg), v0, lag };
+  const rr = m && m.rrMed ? m.rrMed : 60000 / Math.max(20, scenRate(S.scen) || 72);
+  S.cv.data = { rr, ks, mod, rec: rec && rec.I ? rec : null, seg: ks.map(seg), v0, lag };
   cvGeom();
 }
 // the selection as a list of curves: Frank (one 3D loop), one lead pair, or a whole group of pairs
@@ -2580,8 +2581,26 @@ function cvTau(D) { const f = {}, l = {}; D.seg.forEach((g, i) => { if (g) { if 
   const qn = f.T != null ? Math.max(1, l.T - f.T) : f.QRS != null ? Math.max(1, (l.QRS - f.QRS) * 3.5) : 1;
   D.tau = D.seg.map((g, i) => !g ? 0 : g === 'P' ? -(l.P - i) / qn : (i - f[g]) / Math.max(1, l[g] - f[g])); }
 function cvApex() { return S.H.A.apex.map(v => v * HE.K); }
+// Toroid: a ring around the time axis (the line from the central terminal to the apex), centred halfway along it. One beat
+// (RR) is one turn around the ring, starting at the front with the QRS onset. In the tube's cross-section lead A points away
+// from the axis and lead B lies at its true (electrode-based) angle to it, on the side of the apex; so the tube radius is the size of the pair's
+// vector, r(t), and the distance from the axis is R + r cos(theta). The ring radius R is fixed and larger than any r, so
+// the hole stays open. All pairs share one scale. Frank's loop has three values and is not drawn here.
+const TOR = { R: 42, r: 27 };
+function cvTorus() {
+  const D = S.cv.data, O = cvWCT(), ap = cvApex(), ax = norm(sub(ap, O)), f = [0, 0, 1], e1 = norm(sub(f, ax.map(v => v * dot(f, ax))));
+  const T = { C: [0, 1, 2].map(c => (O[c] + ap[c]) / 2), ax, e1, e2: cross(ax, e1), O, ap, T0: Math.max(D.rr, D.ks[D.ks.length - 1] - D.ks[0]), s: 1 };
+  let mx = 0.05; for (const it of D.items) if (it.pair) { const c = dot(cvLeadDir(it.pair[0]), cvLeadDir(it.pair[1])); it.tc = [c, Math.sqrt(Math.max(0, 1 - c * c))];
+    (it.pr || it.pm || []).forEach((p, i) => { if (D.seg[i] === 'QRS' || D.seg[i] === 'T') mx = Math.max(mx, Math.hypot(...cvTorAB(p, it))); }); }
+  T.s = TOR.r / mx; return T;
+}
+function cvTorAB(p, it) { return [p[0] + p[1] * it.tc[0], p[1] * it.tc[1]]; }   // the pair's vector in its own plane: along lead A, and across it
+function cvTorPt(i, off, a, b) { const T = G.tor, h = S.cv.data.ks[i] / T.T0 * 2 * Math.PI + off, c = Math.cos(h), n = Math.sin(h), q = TOR.R + a * T.s;
+  return [0, 1, 2].map(k => T.C[k] + q * (c * T.e1[k] + n * T.e2[k]) + b * T.s * T.ax[k]); }
+// where a curve's vectors start: the central terminal, the time axis (Nonplanar) or the ring's centre line (Toroid)
+function cvBase(i, it) { return S.cv.toroid && it && it.pair ? cvTorPt(i, 0, 0, 0) : cvAxisAt(i); }
 function cvAxisAt(i) { const O = G.pf ? G.pf.O : S.H.Cv, P = cvApex(), q = S.cv.stretch ? (S.cv.data.tau[i] || 0) : 0; return [0, 1, 2].map(c => O[c] + (P[c] - O[c]) * q); }
-function cvWt(p, it, i) { const w = cvW(p, it), O = G.pf ? G.pf.O : S.H.Cv, a = cvAxisAt(i); return [0, 1, 2].map(c => w[c] + a[c] - O[c]); }
+function cvWt(p, it, i) { if (S.cv.toroid && it.pair) return cvTorPt(i, 0, ...cvTorAB(p, it)); const w = cvW(p, it), O = G.pf ? G.pf.O : S.H.Cv, a = cvAxisAt(i); return [0, 1, 2].map(c => w[c] + a[c] - O[c]); }
 // curve point -> world. A pair: its two lead values (recovered on the idealised axes) laid along the electrode-based
 // lead directions. Frank's: X left, Y down, Z front.
 function cvW(p, it) { const f = G.pf; if (!f) return cvToWorld(p);
@@ -2595,6 +2614,15 @@ function cvCage() {
   const lab = $('#labels'); (G.axEls || []).forEach(e => e && e.remove()); G.axEls = [];
   if (G.rib) { ribUpload(G.rib.axes, { p: [], n: [], c: [], k: [] }); ribUpload(G.rib.time, { p: [], n: [], c: [], k: [] }); }
   if (!D || !D.items || !D.items.length || !G.rib || !G.pf) return;
+  if (S.cv.toroid) {   // the t axis through the ring, and the ring's centre line (r = 0)
+    if (!D.items.some(x => x.pair)) return;
+    const T = G.tor, A = { p: [], n: [], c: [], k: [] }, c = LT ? [0.42, 0.07, 0.31] : [1, 1, 1], L = 62, at = q => [0, 1, 2].map(k => T.C[k] + T.ax[k] * q), ring = [];
+    tubeTris([at(-L), at(L)], [-1, -1], 0.3, c, A, 6, 0.3);
+    for (let q = 0; q <= 96; q++) { const h = q / 96 * 2 * Math.PI; ring.push([0, 1, 2].map(k => T.C[k] + TOR.R * (Math.cos(h) * T.e1[k] + Math.sin(h) * T.e2[k]))); }
+    tubeTris(ring, ring.map(() => -1), 0.2, c, A, 6, 0.22); ribUpload(G.rib.time, A);
+    const d = document.createElement('div'); d.className = 'lab axlab'; d.textContent = 't'; d.style.cssText = `color:${LT ? '#6a1250' : '#fff'};opacity:.45;font-size:15px;font-style:italic;text-shadow:none`; lab.appendChild(d);
+    G.axLab.push([at(-L - 5), 't', null]); G.axEls.push(d); return;
+  }
   const it = D.items[0], f = G.pf, C0 = f.O, Lc = 62;
   const shared = D.items.every(x => x.pair && x.pair[0] === it.pair?.[0]);
   // the time axis when nonplanar: a faint line from the central terminal to the apex and a faint "t" (15 %)
@@ -2651,10 +2679,11 @@ function cvHeartGeom() {
   cvPairFrame();
   if (D && D.items) {
     const C = G.pf ? G.pf.O : S.H.Cv, many = D.items.length > 1, r = many ? 0.3 : 0.45, fa = many ? 0.1 : 0.3;
-    for (const it of D.items) { const pts = it.pr || it.pm, col0 = it.pr ? PAL.teal : PAL.gold; if (!pts) continue;
+    if (S.cv.toroid) G.tor = cvTorus();
+    for (const it of D.items) { const pts = it.pr || it.pm, col0 = it.pr ? PAL.teal : PAL.gold; if (!pts || (S.cv.toroid && !it.pair)) continue;
       let run = [], rk = [], col = col0;
       const flush = () => { if (run.length > 1) { tubeTris(run, rk, r, col, T);
-        for (let q = 0; q < run.length - 1; q++) for (const tri of [[cvAxisAt(rk[q]), run[q], run[q + 1]], [cvAxisAt(rk[q]), run[q + 1], cvAxisAt(rk[q + 1])]]) { const nn = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+        for (let q = 0; q < run.length - 1; q++) for (const tri of [[cvBase(rk[q], it), run[q], run[q + 1]], [cvBase(rk[q], it), run[q + 1], cvBase(rk[q + 1], it)]]) { const nn = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
           for (const w of tri) { F.p.push(...w); F.n.push(...nn); F.c.push(...col); F.k.push(rk[q + 1], fa); } } }
         run = []; rk = []; };
       pts.forEach((p, i) => { const sg = D.seg[i]; if (!sg || !S.cv.win[sg]) { flush(); return; }
@@ -2662,15 +2691,28 @@ function cvHeartGeom() {
         if (S.cv.stretch) { if (i && D.seg[i - 1] !== sg) flush(); }   // nonplanar: a new window starts again at the terminal
         else if (c !== col && run.length) { const lp = run[run.length - 1], lk = rk[rk.length - 1]; flush(); run = [lp]; rk = [lk]; }   // J point: new colour, same line
         col = c; run.push(cvWt(p, it, i)); rk.push(i); }); flush(); }
+    if (S.cv.toroid) cvTorField(D, T);
   }
   ribUpload(G.rib.tube, T); ribUpload(G.rib.fan, F); cvCage();
+}
+// the field: each pair's curve repeated at even steps around the ring, faint (the same beat started at other angles), so any
+// slice through the ring shows that pair's planar loop. The more pairs, the fewer copies of each
+function cvTorField(D, T) {
+  const its = D.items.filter(it => it.pair && (it.pr || it.pm)); if (!its.length) return;
+  const n = Math.max(3, Math.min(24, Math.round(36 / its.length)));
+  for (const it of its) { const pts = it.pr || it.pm, col0 = it.pr ? PAL.teal : PAL.gold;
+    for (let j = 1; j < n; j++) { const off = j / n * 2 * Math.PI; let run = [], seg = null;
+      const flush = () => { if (run.length > 1) tubeTris(run, run.map(() => -1), 0.2, seg === 'T' ? CV_J.rgb : seg === 'P' ? CV_P.rgb : col0, T, 4, LT ? 0.5 : 0.42); };
+      pts.forEach((p, i) => { const g = D.seg[i] && S.cv.win[D.seg[i]] ? D.seg[i] : null;
+        if (g !== seg) { const q = g && seg ? cvTorPt(i, off, ...cvTorAB(p, it)) : null; if (q) run.push(q); flush(); run = []; seg = g; if (!g) return; } else if (!g || (g !== 'QRS' && i % 3)) return;
+        run.push(cvTorPt(i, off, ...cvTorAB(p, it))); }); flush(); } }
 }
 // the heart vector now: a slim shaft and a cone from the centre of the ventricles to each curve's current point
 function cvHeartFrame() {
   if (!G.rib) return; const D = S.cv.data, i = cvIndex(), A = { p: [], n: [], c: [], k: [] };
   if (D && D.items && i >= 0 && D.seg[i] && S.cv.win[D.seg[i]]) {
-    const C = cvAxisAt(i), many = D.items.length > 1;
-    for (const it of D.items) { const pts = it.pr || it.pm; if (!pts) continue; const w = cvWt(pts[i], it, i), L = Math.hypot(...sub(w, C)); if (L < 1.5) continue;
+    const many = D.items.length > 1;
+    for (const it of D.items) { const pts = it.pr || it.pm; if (!pts || (S.cv.toroid && !it.pair)) continue; const C = cvBase(i, it), w = cvWt(pts[i], it, i), L = Math.hypot(...sub(w, C)); if (L < 1.5) continue;
       const u = sub(w, C).map(v => v / L), hl = Math.min(L * 0.3, many ? 3.2 : 4.2), base = [w[0] - u[0] * hl, w[1] - u[1] * hl, w[2] - u[2] * hl], col = [0.97, 0.96, 0.92];
       tubeTris([C, base], [-1, -1], many ? 0.22 : 0.32, col, A, 8);
       // cone: rings shrinking from the base to the tip
@@ -2700,7 +2742,10 @@ function bindCurves() {
     for (const g of Object.keys(CV_GROUPS)) { const on = gk(g).every(k => S.cv.sel.includes(k)), has = S.cv.sel.includes('g:' + g);
       if (on && !has) S.cv.sel.push('g:' + g); else if (!on && has) S.cv.sel = S.cv.sel.filter(k => k !== 'g:' + g); }
     document.querySelectorAll('#cv-sel button').forEach(x => x.classList.toggle('on', S.cv.sel.includes(x.dataset.s))); cvGeom(); cvPanels(); };
-  $('#cv-str').onclick = () => { S.cv.stretch = !S.cv.stretch; $('#cv-str').classList.toggle('on', S.cv.stretch); $('#cv-str').setAttribute('aria-pressed', S.cv.stretch); cvGeom(); };
+  // Nonplanar and Toroid are two ways of laying the curves out in time: one at a time
+  const lay = k => { S.cv.stretch = k === 'stretch' && !S.cv.stretch; S.cv.toroid = k === 'toroid' && !S.cv.toroid;
+    for (const [id, on] of [['#cv-str', S.cv.stretch], ['#cv-tor', S.cv.toroid]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); } cvGeom(); };
+  $('#cv-str').onclick = () => lay('stretch'); $('#cv-tor').onclick = () => lay('toroid');
   $('#cv-none').onclick = () => { S.cv.sel = []; document.querySelectorAll('#cv-sel button').forEach(x => x.classList.remove('on')); cvGeom(); cvPanels(); };
   $('#cv-win').onclick = e => { const b = e.target.closest('button'); if (!b) return; const w = b.dataset.w; S.cv.win[w] = !S.cv.win[w]; if (!Object.values(S.cv.win).some(Boolean)) S.cv.win[w] = true; b.classList.toggle('on', S.cv.win[w]); cvGeom(); };
   // the curves are always drawn in the heart (S.cv.inHeart stays true)
